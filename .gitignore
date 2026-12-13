@@ -34,3 +34,16 @@ keystore.properties
 # Project-local native development tools
 .tools/
 .superpowers/
+
+# Private snapshots, development artifacts and signed release copies
+/发布文件/
+/.scratch/
+*.sqlite-wal
+*.sqlite-shm
+*.p12
+*.pfx
+*.ppk
+*.zip
+android/.kotlin/
+tests/test-results/
+tests/playwright-report/

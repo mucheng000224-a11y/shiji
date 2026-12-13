@@ -1,4 +1,4 @@
-import {validDate} from '../shared/date-facts.mjs';
+import {validDate,dateConflict,reminderDue} from '../shared/date-facts.mjs';
 import {isActiveItem} from '../shared/item-fields.mjs';
 
 const DAY = 86400000;
@@ -21,15 +21,15 @@ export function planNotifications({ items = [], accountId, settings = {}, now = 
   const daysBefore = Number.isInteger(settings.daysBefore) ? Math.max(0, Math.min(30, settings.daysBefore)) : 3;
   const horizon = Number.isInteger(horizonDays) ? Math.max(1, Math.min(30, horizonDays)) : 30;
   const start = Math.floor((current + SHANGHAI_OFFSET) / DAY) * DAY;
-  const active = items.filter(item => isActiveItem(item) && item.expiryPending !== true && validDate(item.expiryDate))
-    .map(item => Date.parse(item.expiryDate));
+  const active = items.filter(item => isActiveItem(item) && item.expiryPending !== true && !dateConflict(item) && validDate(item.expiryDate))
+    .map(item => ({expiry:Date.parse(item.expiryDate),resume:validDate(item.snoozeUntil)?Date.parse(item.snoozeUntil):-Infinity}));
   const ids = new Set();
   const notifications = [];
   for (let offset = 0; offset < horizon; offset++) {
     const day = start + offset * DAY;
     const at = day - SHANGHAI_OFFSET + hours * 3600000 + minutes * 60000;
     if (at <= current) continue;
-    const count = active.filter(expiry => expiry <= day + daysBefore * DAY).length;
+    const count = active.filter(({expiry,resume}) => resume<=day && reminderDue((expiry-day)/DAY,daysBefore,resume===day)).length;
     if (!count) continue;
     const date = new Date(day).toISOString().slice(0, 10);
     let id = notificationId(accountId, date);

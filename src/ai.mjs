@@ -6,6 +6,14 @@ import {randomUUID,createHash} from 'node:crypto';
 import {parseAIBudget} from './ai-budget.mjs';
 import {apiError} from './errors.mjs';
 const text=(value,max=1000)=>typeof value==='string'?value.trim().slice(0,max):'';
+function protectOrder(draft,warnings){
+ if(draft.productionDate&&draft.expiryDate&&draft.productionDate>draft.expiryDate){
+  draft.expiryDate=null;
+  draft.expiryPending=true;
+  draft.expirySource=null;
+  warnings.push('到期日期早于生产日期，请补拍或手动核对。');
+ }
+}
 export function normalizeDraft(input={}) {
  if(!input||typeof input!=='object'||Array.isArray(input))throw apiError('AI_RESPONSE_INVALID','识别结果格式不正确',502);
  const productionRaw=[...new Set([rawLabel(input.productionDateRaw),rawLabel(input.productionRaw)].filter(Boolean))].join('\n');
@@ -19,7 +27,7 @@ export function normalizeDraft(input={}) {
  // Unreadable or conflicting printed expiry evidence needs user confirmation;
  // it must not be silently replaced by production-date arithmetic.
  draft.expiryPending=!!evidence.expiryRaw.trim()&&!draft.expiryDate;
- Object.assign(draft,resolveExpiryFacts(draft));
+ Object.assign(draft,resolveExpiryFacts(draft));protectOrder(draft,warnings);
  if(draft.expirySource==='computed')warnings.push('到期日期根据完整生产日期和标签保质期计算，请核对标签的起算方式。');
  if(!draft.expiryDate)warnings.push('日期信息不完整，保持待确认；请人工补充。');
  draft.pendingDates=['productionDate','expiryDate'].filter(field=>!draft[field]);
@@ -51,10 +59,11 @@ export function normalizePhotoDrafts(inputs) {
  const productConflict=new Set(drafts.map(d=>d.name).filter(Boolean)).size>1;
  if(productConflict){draft.productionDate=null;draft.expiryDate=null;draft.shelfLife=null;for(const field of ['productionDate','expiryDate'])if(!pendingDates.includes(field))pendingDates.push(field);warnings.push('照片中的商品名称有冲突，未替你选择日期，请确认它们属于同一件食品。');}
  draft.expiryPending=blockedDates.has('expiryDate')||productConflict;
- Object.assign(draft,resolveExpiryFacts(draft));
+ Object.assign(draft,resolveExpiryFacts(draft));protectOrder(draft,warnings);
  if(draft.expirySource==='computed')warnings.push('到期日期根据完整生产日期和标签保质期计算，请核对。');
  if(draft.expiryDate){const i=pendingDates.indexOf('expiryDate');if(i>=0)pendingDates.splice(i,1);}
  if(!draft.expiryDate)warnings.push('日期信息不完整或有冲突，请补拍标签或手动核对。');
+ if(!draft.expiryDate&&!pendingDates.includes('expiryDate'))pendingDates.push('expiryDate');
  draft.pendingDates=pendingDates;
  return {draft,warnings,requiresConfirmation:true};
 }
@@ -79,21 +88,32 @@ export function createAI({apiKey=process.env.DASHSCOPE_API_KEY,baseURL=process.e
    if(multiple&&(!Array.isArray(input.photoDrafts)||input.photoDrafts.length!==images.length))throw apiError('AI_RESPONSE_INVALID','多图识别结果不完整，请手动核对',502);
    const normalized=multiple?normalizePhotoDrafts(input.photoDrafts):normalizeDraft(input);
    store.recordAI?.(requestId,{status:'accepted',promptTokens:result.usage?.prompt_tokens,completionTokens:result.usage?.completion_tokens});
-   return {...normalized,usage:{promptTokens:Number(result.usage?.prompt_tokens)||0,completionTokens:Number(result.usage?.completion_tokens)||0,reservedCny:reserveCny}};
+   const evidence=(multiple?input.photoDrafts:[input]).map(row=>({
+    production:rawLabel(row.productionDateRaw)||rawLabel(row.productionRaw),expiry:rawLabel(row.expiryRaw),
+    life:rawLabel(row.shelfLifeRaw),quantity:rawLabel(row.quantityRaw)
+   }));
+   return {...normalized,evidence,usage:{promptTokens:Number(result.usage?.prompt_tokens)||0,completionTokens:Number(result.usage?.completion_tokens)||0,reservedCny:reserveCny}};
   }catch(error){store.recordAI?.(requestId,{status:'failed'});if(error.status&&typeof error.code==='string')throw error;throw apiError('AI_UNAVAILABLE','识别服务暂时不可用，请手动录入',502);}finally{clearTimeout(timer);}
  }
  return {configured:!!apiKey,availability(){if(!apiKey)return {available:false,reason:'not-configured'};return store?.aiAvailability?.(reserveCny,budgetCny)??{available:true,reason:null};},async identify(input,userId){
   const multiple=Array.isArray(input),images=multiple?[...new Set(input)]:[input];
-  if(!images.length||images.length>5||images.some(image=>typeof image!=='string'||!image))throw apiError('INVALID_IMAGE','请选择1至5张包装照片');
+  if(!images.length||multiple&&input.length>5||images.some(image=>typeof image!=='string'||!image))throw apiError('INVALID_IMAGE','请选择1至5张包装照片');
   // Legacy string callers keep their existing reservation/rate semantics. New
   // collection callers share one in-flight request and a private ten-minute result.
   if(!multiple)return identifyOnce(images,userId,false);
   const key=createHash('sha256').update(JSON.stringify([userId,model,[...images].sort()])).digest('hex'),now=Date.now();
   for(const [id,entry] of cache)if(entry.until<=now&&!entry.pending)cache.delete(id);
-  if(cache.has(key))return cache.get(key).promise.then(result=>({...result,reused:true,usage:{...result.usage,reservedCny:0}}));
+  // Identify each distinct photo once, then project evidence onto the original
+  // positions, including duplicates. Only digests are retained for ordering.
+  const digest=image=>createHash('sha256').update(image).digest('hex');
+  const ordered=(entry,reused)=>entry.promise.then(result=>({
+    ...result,evidence:input.map(image=>result.evidence[entry.order.indexOf(digest(image))]),
+    reused,usage:reused?{...result.usage,reservedCny:0}:result.usage
+  }));
+  if(cache.has(key))return ordered(cache.get(key),true);
   if(cache.size>=64){const evict=[...cache].find(([,entry])=>!entry.pending);if(evict)cache.delete(evict[0]);else throw apiError('AI_BUSY','识别服务忙，请稍后再试',429);}
-  const entry={until:Infinity,pending:true};cache.set(key,entry);
+  const entry={order:images.map(digest),until:Infinity,pending:true};cache.set(key,entry);
   entry.promise=identifyOnce(images,userId,true).then(result=>{entry.until=Date.now()+600000;entry.pending=false;return {...result,reused:false};},error=>{entry.until=Date.now()+30000;entry.pending=false;throw error;});
-  return entry.promise;
+  return ordered(entry,false);
  }};
 }

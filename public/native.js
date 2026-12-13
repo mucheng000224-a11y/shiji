@@ -18,7 +18,7 @@ export function createNativeBridge({ platform = 'web', notifications, preference
     testScheduled: false, error: null, errorOperation: null, testError: null, reason: available ? '尚未检查通知权限' : 'Android 通知仅在安装后的安卓应用中可用' };
   let onResume;
   let listener;
-  let backListener,onBack;
+  let backListener,onBack,notificationListener;
   let queue = Promise.resolve();
   let inventoryFailure = null;
   const applied = new Map();
@@ -56,6 +56,11 @@ export function createNativeBridge({ platform = 'web', notifications, preference
     if (!available) return nativeStatus();
     return serial('init',async () => {
       await check();
+      if(!notificationListener&&options.onInventoryNotice&&notifications.addListener){
+        notificationListener=await notifications.addListener('localNotificationActionPerformed',event=>{
+          if(event.notification?.extra?.source==='inventory-dates')options.onInventoryNotice();
+        });
+      }
       if (!listener) listener = await app.addListener('appStateChange', async ({ isActive }) => {
         if (!isActive) return;
         try {

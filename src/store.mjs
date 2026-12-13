@@ -6,6 +6,7 @@ import {listItems,listArchive,listReminderItems,lookupBarcode} from './inventory
 import {readPhotoMetadata,readPhoto,readPhotoCollection} from './photo-reads.mjs';
 import {apiError} from './errors.mjs';
 import {parseAIBudget} from './ai-budget.mjs';
+import {dateConflict} from '../shared/date-facts.mjs';
 import { stageFor } from './dates.mjs';
 import {defaultAvatar,validateProfile} from '../shared/profile.mjs';
 export const hash=value=>createHash('sha256').update(value).digest('hex');
@@ -51,14 +52,19 @@ export class Store {
  createSession(now){return this.transaction(()=>{const id=randomUUID();this.run('INSERT INTO users(id) VALUES(?)',id);return {token:this.newToken(id,now),user:this.user(id)};});}
  revoke(token){this.run('DELETE FROM sessions WHERE tokenHash=?',hash(token));}
  item(userId,id,today){const row=this.one('SELECT id,data,deleted,photo IS NOT NULL AS hasPhoto FROM items WHERE userId=? AND id=?',userId,id);return row?this.present(row,today,this.settings(userId).daysBefore,this.photoMetadata(row.id,row.hasPhoto)):null;}
- present(row,today,daysBefore,photos){const data=JSON.parse(row.data);return {...data,expiryPending:data.expiryPending??false,productionDateRaw:data.productionDateRaw??data.productionRaw??'',productionRaw:data.productionDateRaw??data.productionRaw??'',photos:photos.map(p=>({id:p.id})),photoRevision:this.photoRevision(photos),removedAt:data.removedAt??null,isRemoved:!!row.deleted,barcode:data.barcode??null,expirySource:data.expirySource??(data.expiryDate?'label':null),hasPhoto:photos.length>0,...stageFor(data.expiryDate,today,daysBefore)};}
+ present(row,today,daysBefore,photos){const data=JSON.parse(row.data);return {...data,expiryPending:data.expiryPending??false,productionDateRaw:data.productionDateRaw??data.productionRaw??'',productionRaw:data.productionDateRaw??data.productionRaw??'',photos:photos.map(p=>({id:p.id})),photoRevision:this.photoRevision(photos),removedAt:data.removedAt??null,isRemoved:!!row.deleted,barcode:data.barcode??null,expirySource:data.expirySource??(data.expiryDate?'label':null),hasPhoto:photos.length>0,...stageFor(data.expiryPending||dateConflict(data)?null:data.expiryDate,today,daysBefore)};}
  items(userId,today){return listItems(this,userId,today);}
  archive(userId,state,today){return listArchive(this,userId,state,today);}
  reminderItems(userId,today,daysBefore){return listReminderItems(this,userId,today,daysBefore);}
  barcodeLookup(userId,barcode){return lookupBarcode(this,userId,barcode);}
  remove(userId,id,now){return this.run("UPDATE items SET deleted=1,data=json_set(data,'$.removedAt',?,'$.removedOperationId',?,'$.revision',?) WHERE userId=? AND id=? AND deleted=0",now.toISOString(),randomUUID(),randomUUID(),userId,id).changes===1;}
  restore(userId,id,{preserveConsumed=false}={}){this.run("UPDATE items SET deleted=0,data="+(preserveConsumed?"json_set(data,'$.removedAt',NULL,'$.removedOperationId',NULL)":"json_set(data,'$.removedAt',NULL,'$.removedOperationId',NULL,'$.consumedAt',NULL,'$.consumedOperationId',NULL)")+" WHERE userId=? AND id=?",userId,id);}
- unopen(userId,id,openedAt,today,expectedOperationId){return this.transaction(()=>{const item=this.item(userId,id,today);if(!item)throw apiError('NOT_FOUND','记录不存在',404);if(item.isRemoved)throw apiError('ITEM_REMOVED','请先恢复这份记录',409);if(item.consumedAt||item.openedAt!==openedAt||(expectedOperationId!==undefined&&item.openedOperationId!==expectedOperationId))throw apiError('ITEM_CHANGED','开封日期已变化，请刷新后重新核对',409);this.run("UPDATE items SET data=json_remove(json_set(data,'$.openedAt',NULL,'$.openedOperationId',NULL,'$.revision',?),'$.previousQuantity') WHERE userId=? AND id=?",randomUUID(),userId,id);return this.item(userId,id,today);});}
+ unopen(userId,id,openedAt,today,expectedOperationId,expectedRevision){return this.transaction(()=>{const item=this.item(userId,id,today);if(!item)throw apiError('NOT_FOUND','记录不存在',404);if(item.isRemoved)throw apiError('ITEM_REMOVED','请先恢复这份记录',409);if((expectedRevision!==undefined&&expectedRevision!==(item.revision??null))||item.consumedAt||item.openedAt!==openedAt||(expectedOperationId!==undefined&&item.openedOperationId!==expectedOperationId))throw apiError('ITEM_CHANGED','开封日期已变化，请刷新后重新核对',409);const prev=item.previousOpen;
+  const row=this.one('SELECT data FROM items WHERE userId=? AND id=?',userId,id);
+  const next={...JSON.parse(row.data),openedAt:prev?.openedAt??null,openedOperationId:prev?.openedAt?randomUUID():null,revision:randomUUID()};
+  delete next.openedQuantity;delete next.previousOpen;delete next.previousQuantity;delete next.previousOpening;
+  if(prev?.openedQuantity)next.openedQuantity=prev.openedQuantity;
+  this.run('UPDATE items SET data=? WHERE userId=? AND id=?',JSON.stringify(next),userId,id);return this.item(userId,id,today);});}
  purgeRemoved(now){return this.transaction(()=>{let count=0;for(const row of this.all("SELECT id,json_extract(data,'$.removedAt') AS removedAt FROM items WHERE deleted=1")){const at=Date.parse(row.removedAt);if(Number.isFinite(at)&&at<=+now-30*86400000){this.run('DELETE FROM items WHERE id=?',row.id);count++;}}return count;});}
  photoMetadata(itemId,hasLegacy){return readPhotoMetadata(this,itemId,hasLegacy);}
  photos(itemId){return readPhotoCollection(this,itemId);}

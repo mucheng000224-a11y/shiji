@@ -1,9 +1,13 @@
-/* 食记 · 生活版 */
+/* Local Noto SC subsets. Uncommon names fall back to the native CJK fonts. */
+@font-face{font-family:ShijiSans;src:url("assets/noto-sans-sc.woff2") format("woff2");font-display:swap;font-weight:100 900}
+@font-face{font-family:ShijiSerif;src:url("assets/noto-serif-sc.woff2") format("woff2");font-display:swap;font-weight:720}
+
 body.harvest {
- --paper:#faf8f3; --ink:#202e24; --muted:#656b61; --leaf:#285943;
+ --paper:#fffef9; --ink:#202e24; --muted:#656b61; --leaf:#175741;
  --leaf-dark:#1c4833; --line:#e3e3d9; --tint:#e6efdf;
- --serif:"Songti SC","STSong","SimSun",serif;
- background:var(--paper);color:var(--ink);font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif;
+ --serif:ShijiSerif,"Noto Serif SC","Songti SC","STSong","SimSun",serif;
+ --sans:ShijiSans,"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+ background:var(--paper);color:var(--ink);font-family:var(--sans);
 }
 .harvest .app-shell .sidebar {background:var(--paper);border-color:var(--line)}
 .harvest .app-shell .brand {font: bold 1.75rem/1.2 var(--serif);letter-spacing:.08em;color:#1e3522;gap:7px}
@@ -209,21 +213,21 @@ body.harvest {
    width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.95;
    stroke-linejoin:round;stroke-linecap:round;
  }
- .harvest .dock-leaf {stroke:none;fill:currentColor}
- .harvest .dock-tint {fill:#ebefe5}
+
+
  .harvest .mobile-nav > button.active {background:none;color:var(--dock-green);font-weight:700}
  .harvest .mobile-nav .active .dock-icon {background:#e4efdd}
- .harvest .active .dock-solid {fill:currentColor}
- .harvest .active .dock-cut {stroke:#fffefa}
- .harvest .active .dock-leaf {fill:#628545}
+
+
+
  .harvest .mobile-nav #mobile-add {color:var(--dock-green);font-weight:650}
  .harvest #mobile-add .camera-orb {
    display:grid;place-items:center;width:50px;height:50px;
-   align-self:end;margin:0;border-radius:50%;color:#fffef8;
-   background:linear-gradient(145deg,#427759,#1f5039 78%);
+   align-self:end;margin:0;border-radius:16px;color:#fffef8;
+   background:var(--leaf-dark);
    box-shadow:inset 0 1px 1px #ffffff40,0 0 0 4px #fffefa,0 4px 13px #24463424;
  }
- .harvest #mobile-add .camera-orb svg {width:30px;height:30px}
+ .harvest #mobile-add .camera-orb svg {width:26px;height:26px}
  .harvest .mobile-nav > button:focus-visible {outline:2px solid var(--dock-green);outline-offset:-2px}
  .large-text .harvest .mobile-nav > button,.large-text .harvest .mobile-nav #mobile-add {min-height:72px;font-size:.875rem}
 }
@@ -292,4 +296,48 @@ body.harvest{--leaf:#24563e;--leaf-dark:#183d2d;--muted:#59665c;--surface:#fffef
  .harvest #shelf-tabs .date-tabs .filter-tab{min-height:44px}
  .harvest #shelf-tabs{margin-top:0}
  .harvest #inventory-view .inventory-heading .search input{min-height:46px;height:46px}
+}
+
+.harvest :is(button,input,select,textarea){font-family:var(--sans);font-variant-numeric:tabular-nums}
+.harvest .app-shell .brand{font-weight:720;letter-spacing:.05em;color:var(--leaf)}
+.harvest .app-shell .brand .brand-mark{color:var(--leaf);width:29px}
+.harvest #inventory .food-row .food-name{font-weight:625;letter-spacing:.01em}
+.harvest #detail-body .detail-shortcuts{margin:14px 0}
+.harvest #detail-body .detail-shortcuts button{min-width:110px}
+.harvest #detail-actions .button-row{width:100%;display:flex;flex-wrap:wrap}
+.harvest #detail-actions .button-row button{flex:1;min-width:76px}
+.harvest .more-record summary{padding:12px 0;color:var(--muted)}
+.harvest :is(#report-dialog,#source-dialog){padding:20px;max-width:min(94vw,530px);width:100%;overflow:auto;border-radius:22px;background:var(--paper);max-height:88dvh}
+.harvest #source-photo{width:100%;object-fit:contain}
+.harvest #source-text{margin:12px 0;overflow-wrap:anywhere}
+.harvest .proof-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;width:100%;text-align:left;overflow-wrap:anywhere;background:var(--tint);color:var(--leaf-dark);margin:5px 0;padding:12px;font-size:.94rem}
+.harvest #report-dialog .panel-title,.harvest .report-list {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px}
+.harvest .report-list{margin:18px 0}
+.harvest .report-list dd{text-align:right;margin:0;font-weight:600;color:var(--leaf)}
+.harvest .choice-field{display:grid;gap:6px;padding:0 20px 16px}
+.harvest #editor-dialog #date-preview.conflict{background:#fff1e4;color:#962f08}
+.harvest #editor-dialog [aria-invalid=true]{border-color:#ae331d}
+.harvest :is(#next-notice,#open-report){padding:14px 16px;border-radius:14px;background:var(--tint);color:var(--leaf-dark);font-weight:500;line-height:1.6}
+.harvest #open-report{width:100%;gap:8px}
+.harvest #open-report svg{width:22px;height:22px}
+.harvest #inventory .food-row .opened-tag{white-space:normal}
+
+.harvest :is(#open-archive,#open-filters) svg{width:17px;height:17px;flex:none}
+.harvest :is(#open-archive,#open-filters){gap:6px;align-items:center;justify-content:center}
+.harvest :is(#open-archive,#open-filters):not([hidden]){display:inline-flex}
+.harvest #inventory .snooze-tag{color:var(--muted);font-size:.875rem}
+.harvest #detail-body .detail-shortcuts button{display:flex;flex-direction:column-reverse;justify-content:center;align-items:center;gap:6px;min-height:70px;font-size:.9rem;font-weight:500;background:var(--paper);border-color:var(--line);border-radius:15px}
+.harvest #detail-body .detail-shortcuts svg{width:21px;height:21px;color:var(--leaf)}
+.harvest #detail-body .detail-shortcuts button:active{background:var(--tint)}
+.harvest #detail-body .detail-list{border-color:var(--line);padding:4px 14px}
+.harvest #detail-body .detail-list :is(dt,dd){padding-block:9px}
+.harvest .report-summary{display:grid;gap:12px;margin-top:18px;padding:16px;border-radius:14px;background:var(--tint);color:var(--leaf-dark);font-size:.96rem}
+.harvest .report-summary progress{width:100%;height:9px;accent-color:var(--leaf);border:none;appearance:none;background:#fffefa;border-radius:8px}
+.harvest .report-summary progress::-webkit-progress-bar{background:#fffefa;border-radius:8px}
+.harvest .report-summary progress::-webkit-progress-value{background:var(--leaf);border-radius:8px}
+.harvest .report-list :is(dt,dd){font-variant-numeric:tabular-nums}
+.harvest .report-list dt{overflow-wrap:anywhere}
+.harvest #report-dialog input{width:100%;min-width:0}
+@media(max-width:380px){
+ .harvest :is(#open-filters,#open-archive) svg{display:none}
 }

@@ -52,7 +52,7 @@ test('resync cancels stale notices before scheduling and empty/disabled cancels 
   const { bridge, calls } = device();
   await bridge.syncNativeNotifications(inventory);
   assert.equal(calls[0][0], 'cancel');
-  assert.equal(bridge.nativeStatus().scheduled, 30);
+  assert.equal(bridge.nativeStatus().scheduled, 8);
   await bridge.syncNativeNotifications({ ...inventory, items: [] });
   assert.equal(bridge.nativeStatus().scheduled, 0);
   await bridge.syncNativeNotifications({ ...inventory, settings: { enabled: false } });
@@ -105,7 +105,7 @@ test('failed replacement schedule remains visible through permission checks unti
   notifications.schedule=schedule;
   const recovered=await bridge.syncNativeNotifications(inventory);
   assert.equal(recovered.error,null);
-  assert.equal(recovered.scheduled,30);
+  assert.equal(recovered.scheduled,8);
 });
 
 test('failed cancellation retains visible failure and prevents saving changed account settings',async()=>{
@@ -156,4 +156,20 @@ test('unchanged plans retain pending alarms and changes cancel and replace only 
   await bridge.syncNativeNotifications({...first,horizonDays:2});
   assert.deepEqual(calls,[['cancel',[{id:old.at(-1).id}]]]);
   assert.equal(bridge.nativeStatus().scheduled,2);
+});
+
+test('only inventory notifications route to the attention filter, once per tap',async()=>{
+  const {bridge,notifications}=device();
+  let onTap,subscriptions=0,visits=0;
+  notifications.addListener=async(name,fn)=>{
+    assert.equal(name,'localNotificationActionPerformed');
+    subscriptions++;onTap=fn;return {remove(){}};
+  };
+  const options={onInventoryNotice:()=>visits++};
+  await bridge.initNative(options);
+  await bridge.initNative(options);
+  onTap({notification:{extra:{source:'test'}}});
+  assert.equal(visits,0);
+  onTap({notification:{extra:{source:'inventory-dates'}}});
+  assert.equal(visits,1);assert.equal(subscriptions,1);
 });

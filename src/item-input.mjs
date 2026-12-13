@@ -1,3 +1,4 @@
+import {dateConflict} from '../shared/date-facts.mjs';
 import {randomUUID} from 'node:crypto';
 import {classifyBarcode} from '../shared/barcode.mjs';
 import {categoryNames,locationNames,units,shelfLifeUnits,MAX_NAME_LENGTH,validQuantity,MAX_QUANTITY,MAX_SHELF_LIFE} from '../shared/item-fields.mjs';
@@ -29,6 +30,19 @@ export function validateItem(body,current={},now){
  // that pass a derived preview back retain computed provenance explicitly.
  if(!Object.hasOwn(body,'expirySource')&&Object.hasOwn(body,'expiryDate')&&out.expiryDate&&out.expiryDate!==current.expiryDate)out.expirySource='label';
  Object.assign(out,resolveExpiryFacts(out));
+ const conflict=dateConflict(out);
+ if(conflict&&(!current.id||['expiryDate','productionDate','openedAt'].some(k=>current[k]!==out[k])))fail('DATE_CONFLICT',conflict);
+ // Preserve optional state only from the authenticated record. New clients
+ // cannot change disposition or silence reminders by submitting a draft.
+ for(const key of ['discardReason','discardedAt','snoozeUntil'])if(current[key])out[key]=current[key];
+ if(out.openedAt){
+  if(current.previousOpen&&current.openedAt===out.openedAt&&current.unit===out.unit&&current.quantity===out.quantity)
+    out.previousOpen=current.previousOpen;
+  if(current.openedAt&&current.unit===out.unit&&validQuantity(current.openedQuantity)){
+   out.openedQuantity=Math.min(out.quantity,current.openedQuantity);
+  }else if(out.quantity<=1)out.openedQuantity=out.quantity;
+ }
+ if(current.snoozeUntil&&current.expiryDate!==out.expiryDate)delete out.snoozeUntil;
  const openedOperationId=out.openedAt?(out.openedAt!==current.openedAt?randomUUID():current.openedOperationId||null):null;
  return {...out,productionDateRaw:out.productionRaw,id:current.id||randomUUID(),createdAt:current.createdAt||now.toISOString(),consumedAt:current.consumedAt||null,consumedOperationId:current.consumedOperationId||null,openedOperationId,removedAt:current.removedAt||null,removedOperationId:current.removedOperationId||null};
 }

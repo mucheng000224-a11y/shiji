@@ -32,7 +32,7 @@ test('review dates distinguish user label computed and unknown historical proven
 });
 test('review summary never computes dates and keeps mixed count/unit sources accurate',()=>{
  const state=createDraftState({name:'食品',productionDate:'2026-10-01',shelfLife:{value:30,unit:'days'}});state.fields.unit={...state.fields.unit,value:'盒',origin:'barcode-history'};
- const rows=barcodeModel.reviewSummary({name:'食品',productionDate:'2026-10-01',shelfLife:{value:30,unit:'days'},quantity:1,unit:'盒',location:'freezer'},barcodeModel.editorSources(state));assert.equal(rows[1].value,'待确认');assert.match(rows[1].detail,/保存时/);assert.ok(!rows[1].detail.includes('2026-10-31'));assert.equal(rows[2].value,'1 盒');assert.equal(rows[2].source,'数量：默认值；单位：历史同款 · 待核对');assert.equal(rows[3].value,'冷冻');
+ const rows=barcodeModel.reviewSummary({name:'食品',productionDate:'2026-10-01',shelfLife:{value:30,unit:'days'},quantity:1,unit:'盒',location:'freezer'},barcodeModel.editorSources(state));assert.equal(rows[1].value,'2026-10-31');assert.match(rows[1].detail,/2026-10-01.*30 天/);assert.match(rows[1].source,/系统推算/);assert.equal(rows[2].value,'1 盒');assert.equal(rows[2].source,'数量：默认值；单位：历史同款 · 待核对');assert.equal(rows[3].value,'冷冻');
 });
 test('pending date review describes incomplete packaging evidence as well as conflicts',()=>{
  const rows=barcodeModel.reviewSummary({name:'食品',expiryDate:null,expiryPending:true,expiryRaw:'2026.10',quantity:1,unit:'份',location:'pantry'});

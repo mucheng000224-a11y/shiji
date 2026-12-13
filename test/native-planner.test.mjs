@@ -40,7 +40,9 @@ test('time and daysBefore are honored and a passed morning starts tomorrow', () 
 test('Shanghai day boundary, month rollover and schedule limit are deterministic', () => {
   const notices = plan([item('a', '2026-10-31')], { now: new Date('2026-10-31T16:01:00Z'), horizonDays: 1000 });
   assert.equal(notices[0].extra.date, '2026-11-01');
-  assert.equal(notices.length, 30);
+  assert.deepEqual(notices.map(n=>n.extra.date),['2026-11-01','2026-11-02','2026-11-03','2026-11-07','2026-11-14','2026-11-21','2026-11-28']);
+  const full=plan([item('future','2026-11-23')],{horizonDays:1000,settings:{daysBefore:30}});
+  assert.equal(full.length,30,'even when every day qualifies, Android schedules only a month');
   assert.ok(notices.every(n => n.isExactNotification === false && n.schedule.allowWhileIdle === false && n.schedule.repeats === false));
 });
 import { Store } from '../src/store.mjs';

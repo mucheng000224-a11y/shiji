@@ -56,7 +56,7 @@ export function createApp({dbPath=join(process.env.DATA_DIR||join(root,'work','r
  const budgetCny=process.env.AI_BUDGET_CNY??'unlimited';
  const store=new Store(dbPath,now());store.purgeRemoved(now());ai??=createAI({store,budgetCny});speech??=createSpeech({store,budgetCny});mailer??=createMailer();
  const settings=user=>({...store.settings(user.id),email:user.email,emailVerified:user.emailVerified,smtpConfigured:!!mailer.configured});
- const capabilities=()=>{const a=ai.availability?.()||{available:!!ai.configured,reason:ai.configured?null:'not-configured'};return {portionEnabled:true,aiConfigured:!!ai.configured,aiAvailable:a.available,aiUnavailableReason:a.reason,smtpConfigured:!!mailer.configured,speechConfigured:!!speech.configured};};
+ const capabilities=()=>{const a=ai.availability?.()||{available:!!ai.configured,reason:ai.configured?null:'not-configured'};return {inventoryV4:true,portionEnabled:true,aiConfigured:!!ai.configured,aiAvailable:a.available,aiUnavailableReason:a.reason,smtpConfigured:!!mailer.configured,speechConfigured:!!speech.configured};};
  const send=(res,status,body)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(body));};
  const app=http.createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
@@ -78,7 +78,8 @@ export function createApp({dbPath=join(process.env.DATA_DIR||join(root,'work','r
     if(decoded.includes('\\')||decoded.split('/').some(x=>x.startsWith('.')))fail('NOT_FOUND','页面不存在',404);
     const sharedModule=['/shared/date-facts.mjs','/shared/barcode.mjs','/shared/label-date.mjs','/shared/profile.mjs','/shared/item-fields.mjs'].includes(decoded);
     const file=sharedModule?join(root,decoded.slice(1)):resolve(staticDir,'.'+(decoded==='/'?'/index.html':decoded));if(!sharedModule&&!file.startsWith(resolve(staticDir)+sep))fail('NOT_FOUND','页面不存在',404);
-    const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.webmanifest':'application/manifest+json','.webp':'image/webp','.png':'image/png','.ico':'image/x-icon'};
+    const types={'.woff2':'font/woff2','.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.webmanifest':'application/manifest+json','.webp':'image/webp','.png':'image/png','.ico':'image/x-icon'};
+    if(/^\/assets\/(noto-(sans|serif)-sc-OFL|lucide-license)\.txt$/.test(decoded))types['.txt']='text/plain; charset=utf-8';
     if(decoded==='/build-info.json')types['.json']='application/json; charset=utf-8';
     if(!types[extname(file)])fail('NOT_FOUND','页面不存在',404);
     let content;try{if(!(await stat(file)).isFile())throw Error();content=await readFile(file);}catch{fail('NOT_FOUND','页面不存在',404);}

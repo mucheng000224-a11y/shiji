@@ -1,4 +1,4 @@
-import {validDate} from '../shared/date-facts.mjs';
+import {validDate,dateConflict,resolveExpiryFacts} from '../shared/date-facts.mjs';
 import {categoryNames,locationNames,units,shelfLifeUnits,MAX_NAME_LENGTH,validQuantity,MAX_QUANTITY,MAX_SHELF_LIFE,isActiveItem} from '../shared/item-fields.mjs';
 import {classifyBarcode} from '../shared/barcode.mjs';
 export {classifyBarcode};
@@ -31,10 +31,11 @@ function reviewSource(field,values,sources) {
 export function reviewSummary(values,sources={}) {
   const source=field=>reviewSource(field,values,sources);
   const countSource=source('quantity'),unitSource=source('unit');
-  const dateDetail=values.expiryPending&&!values.expiryDate?(sources.expiryPending?.channel==='voice'?'语音日期不明确，保持待确认，未选择范围中的某一天。':'包装日期不完整或有冲突，保持待确认，暂不自动计算。'):values.expirySource==='computed'&&values.expiryDate?'依据：生产日期 + 保质期':values.expiryDate&&values.expirySource==='label'&&sources.expiryDate?.channel==='ai'&&values.expiryRaw?`包装原文：${[...values.expiryRaw].slice(0,90).join('')}`:!values.expiryDate&&values.productionDate&&values.shelfLife?.value?'保存时按已填写事实计算；摘要暂不推算日期。':'';
+  const preview=resolveExpiryFacts(values);
+  const dateDetail=preview.expirySource==='computed'?'生产日期 + 保质期 · '+values.productionDate+' + '+values.shelfLife.value+({days:' 天',months:' 个月',years:' 年'}[values.shelfLife.unit]):values.expiryPending&&!values.expiryDate?(sources.expiryPending?.channel==='voice'?'语音日期不明确，保持待确认，未选择范围中的某一天。':'包装日期不完整或有冲突，保持待确认，暂不自动计算。'):values.expirySource==='computed'&&values.expiryDate?'依据：生产日期 + 保质期':values.expiryDate&&values.expirySource==='label'&&sources.expiryDate?.channel==='ai'&&values.expiryRaw?`包装原文：${[...values.expiryRaw].slice(0,90).join('')}`:!values.expiryDate&&values.productionDate&&values.shelfLife?.value?'保存时按已填写事实计算；摘要暂不推算日期。':'';
   return [
     {field:'name',label:'食品名称',value:String(values.name||'').trim()||'未填写',source:String(values.name||'').trim()?source('name'):''},
-    {field:'expiryDate',label:'到期日期',value:values.expiryDate||'待确认',source:source('expiryDate'),detail:dateDetail},
+    {field:'expiryDate',label:'到期日期',value:preview.expiryDate||'待确认',source:preview.expirySource==='computed'?(sources.expiryDate?.channel==='record'?'已有记录 · 系统计算':'系统推算 · 待核对'):source('expiryDate'),detail:dateDetail},
     {field:'quantity',label:'数量与单位',value:`${values.quantity??''} ${values.unit||''}`.trim(),source:countSource===unitSource?countSource:[countSource?`数量：${countSource}`:'',unitSource?`单位：${unitSource}`:''].filter(Boolean).join('；')},
     {field:'location',label:'实际存放位置',value:locationNames[values.location]||'待确认',source:source('location')},
   ];
@@ -116,6 +117,8 @@ export function validateDraft(input) {
   }
   value.expirySource=value.expiryDate?(['computed','manual'].includes(input.expirySource)?input.expirySource:'label'):null;
   value.expiryPending=input.expiryPending===true&&!value.expiryDate;
+  const conflict=dateConflict({...value,...resolveExpiryFacts(value)});
+  if(conflict)error(conflict.startsWith('开封')?'openedAt':'expiryDate',conflict);
   return {value,errors,errorFields};
 }
 export function normalizeServerUrl(input) {

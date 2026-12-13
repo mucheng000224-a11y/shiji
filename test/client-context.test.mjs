@@ -130,15 +130,15 @@ test('concurrent startup and refresh share guest establishment and its inventory
   assert.equal(creates,1);session.resolve({user:{id:'guest'}});await Promise.all([first,second]);
   assert.equal(refreshes,1);
 });
-test('editor defers computed expiry to save and invalidates confirmation on date edits',async()=>{
+test('editor previews computed expiry before save and invalidates confirmation on date edits',async()=>{
   const ui=app();ui.setClient({token:'current'});ui.state.user={id:'current'};
   await ui.openEditor();
   ui.node('field:productionDate').value='2026-01-31';await ui.node('field:productionDate').dispatch('input');ui.node('field:shelfLifeValue').value='1';await ui.node('field:shelfLifeValue').dispatch('input');ui.node('field:shelfLifeUnit').value='months';await ui.node('field:shelfLifeUnit').dispatch('change');
   await ui.node('field:shelfLifeValue').dispatch('input');
-  assert.match(ui.node('date-preview').textContent,/保存后.*服务器.*计算/);assert.doesNotMatch(ui.node('date-preview').textContent,/2026-02-28/);
+  assert.match(ui.node('date-preview').textContent,/2026-01-31.*2026-02-28.*推算/);
   assert.equal(ui.node('field:expiryDate').value,'');assert.equal(ui.state.expirySource,null);
   ui.node('confirm-draft').checked=true;ui.node('field:productionDate').value='2026-02-01';await ui.node('field:productionDate').dispatch('input');
-  assert.equal(ui.node('confirm-draft').checked,false);assert.doesNotMatch(ui.node('date-preview').textContent,/2026-03-01/);
+  assert.equal(ui.node('confirm-draft').checked,false);assert.match(ui.node('date-preview').textContent,/2026-03-01/);
   ui.node('field:expiryDate').value='2026-05-01';await ui.node('field:expiryDate').dispatch('input');
   ui.node('field:productionDate').value='2026-03-01';await ui.node('field:productionDate').dispatch('input');
   assert.equal(ui.node('field:expiryDate').value,'2026-05-01');assert.equal(ui.state.expirySource,'manual');
@@ -148,13 +148,13 @@ test('editing computed inputs clears stale server expiry while unrelated edits p
     const ui=app();ui.setClient({token:'current'});ui.state.user={id:'current'};
     await ui.openEditor({name:'食品',expiryDate:'2026-02-28',expirySource:'computed',productionDate:'2026-01-31',shelfLife:{value:1,unit:'months'}});
     assert.equal(ui.state.expirySource,'computed');assert.equal(ui.node('field:expiryDate').value,'2026-02-28');
-    assert.match(ui.node('date-preview').textContent,/服务器.*2026-02-28/);
+    assert.match(ui.node('date-preview').textContent,/2026-02-28.*推算/);
     ui.node('field:name').value='保留日期的名称修改';await ui.node('field:name').dispatch('input');
     assert.equal(ui.state.expirySource,'computed');assert.equal(ui.node('field:expiryDate').value,'2026-02-28');
     ui.node('confirm-draft').checked=true;ui.node(`field:${field}`).value=field==='productionDate'?'2026-02-01':field==='shelfLifeValue'?'2':'years';
     await ui.node(`field:${field}`).dispatch('input');
     assert.equal(ui.node('confirm-draft').checked,false);assert.equal(ui.node('field:expiryDate').value,'');assert.equal(ui.state.expirySource,null);
-    assert.match(ui.node('date-preview').textContent,/保存后.*服务器.*计算/);
+    assert.match(ui.node('date-preview').textContent,/系统推算/);assert.doesNotMatch(ui.node('date-preview').textContent,/2026-02-28/);
   }
 });
 const bitmap=image=>({width:100,height:100,image,close(){}});

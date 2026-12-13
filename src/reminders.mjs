@@ -59,7 +59,7 @@ export function createReminderRunner({store, mailer, now, publicOrigin = null}) 
           let outcome = 'accepted';
           try {
             await acceptedMail(mailer, {to: recipient.email, subject: '食记 · 食品日期提醒',
-              text: `以下是你记录的包装日期信息，请核对标签：\n${due.map(item => `${item.name}：${item.expiryDate}${item.daysLeft < 0 ? '（标签日期已过）' : item.daysLeft === 0 ? '（今天）' : `（剩余${item.daysLeft}天）`}`).join('\n')}\n此邮件仅提供库存与标签信息。${publicOrigin ? '\n' + publicOrigin + '/#inventory' : ''}`});
+              text: `以下是你记录的包装日期信息，请核对标签：\n${due.map(item => `${item.name}：${item.expiryDate}${item.daysLeft < 0 ? '（标签日期已过）' : item.daysLeft === 0 ? '（今天）' : `（剩余${item.daysLeft}天）`}`).join('\n')}\n此邮件仅提供库存与标签信息。${publicOrigin ? '\n' + publicOrigin + '/#attention' : ''}`});
           } catch (error) {
             outcome = error.outcome;
           }

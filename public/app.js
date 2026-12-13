@@ -1,3 +1,4 @@
+import {recordTools,previewDate,openingText,upcomingText} from './record-tools.js';
 import {createExpiryCalendar} from './expiry-calendar.js';
 import {validDate} from '../shared/date-facts.mjs';
 import {validQuantity,draftGroups} from '../shared/item-fields.mjs';
@@ -113,12 +114,12 @@ function renderPage(page){
 }
 function showPage(page,{route=true,focus=true}={}){
  if(editorActive()&&!allowEditorLeave)return requestEditorLeave(()=>showPage(page,{route,focus}));
- const changed=state.page!==page;if(photoPicker?.suspended){releasePhotoPicker(false);discardEditorDraft();}if(page!=='inventory')inventoryReturn=null;stopVoice('');barcodeScanner.stop();renderPage(page);routeTransition=true;for(const id of ['editor-dialog','detail-dialog'])if($(id).open)closeDialog($(id),false);routeTransition=false;
+ const changed=state.page!==page;if(photoPicker?.suspended){releasePhotoPicker(false);discardEditorDraft();}if(page!=='inventory')inventoryReturn=null;stopVoice('');barcodeScanner.stop();renderPage(page);routeTransition=true;for(const id of ['source-dialog','report-dialog','editor-dialog','detail-dialog'])if($(id).open)closeDialog($(id),false);routeTransition=false;
  if(route)writeRoute(`#${page}`);if(changed&&focus)$('main').scrollIntoView({behavior:'auto',block:'start'});if(focus)$(page==='inventory'?'page-title':page==='account'?'account-title':'settings-title').focus({preventScroll:true});
 }
 function hideWelcome(){state.welcome=false;$('welcome-view').hidden=true;$('app-shell').hidden=false;$('skip-link').setAttribute('href','#main');}
 function showWelcome(notice=''){
-  state.welcome=true;state.loading=false;document.title='食记 · 食品库存与日期助手';routeTransition=true;for(const id of ['editor-dialog','detail-dialog'])if($(id).open)closeDialog($(id),false);routeTransition=false;
+  state.welcome=true;state.loading=false;document.title='食记 · 食品库存与日期助手';routeTransition=true;for(const id of ['source-dialog','report-dialog','editor-dialog','detail-dialog'])if($(id).open)closeDialog($(id),false);routeTransition=false;
   for(const id of ['welcome-guest','welcome-account']){$(id).disabled=!!state.entryPending;if(!state.entryPending)$(id).removeAttribute('aria-busy');}
   $('skip-link').setAttribute('href','#welcome-title');$('welcome-view').hidden=false;$('app-shell').hidden=true;document.documentElement.dataset.view='welcome';writeRoute('#welcome',true);if(notice)message('welcome-error',notice);$('welcome-title').focus({preventScroll:true});
 }
@@ -143,10 +144,11 @@ async function applyRoute(){
     return requestEditorLeave(()=>{const previous=routeTransition;routeTransition=true;closeDialog($('editor-dialog'),false);routeTransition=previous;writeRoute(hash,true);return applyRoute();});
   }
   if(state.welcome){showWelcome();return;}
+  if(hash==='#attention'&&!state.loading){showPage('inventory',{route:false});writeRoute('#inventory',true);resetFilters({renderNow:false});selectInventoryFilter('soon');return;}
   if(hash==='#account'){openAccount();return;}
   if(hash==='#settings'){openSettings();return;}
   if(state.loading&&(hash==='#capture'||hash.startsWith('#food/')||hash.startsWith('#archive/')))return;
-  if(hash==='#archive/consumed'||hash==='#archive/removed'){await openArchive(hash.endsWith('removed')?'removed':'consumed');return;}
+  if(hash==='#archive/discarded'||hash==='#archive/consumed'||hash==='#archive/removed'){await openArchive(hash.slice(9));return;}
   if(hash==='#capture'){if(!$('editor-dialog').open)await openEditor();return;}
   if(hash.startsWith('#food/')){
     const parts=hash.slice(6).split('/');let id;try{id=decodeURIComponent(parts[0]);}catch{id='';}
@@ -334,6 +336,8 @@ async function refresh(){
   }catch(error){if(!isCurrent(context)||version!==refreshVersion)return;state.loading=false;state.error=connectionErrorMessage(error);render();throw error;}
   finally{if(isCurrent(context)&&version===refreshVersion)$('inventory').setAttribute('aria-busy','false');}
 }
+const toolsUI=recordTools({$,element,action,open:id=>showDialog($(id)),close:closeDialog,context:requestContext,current:isCurrent,error:errorMessage});
+$('open-report').addEventListener('click',()=>toolsUI.showReport(state.today));
 const expiryCalendar=createExpiryCalendar({$,element,action,open:beginShelfPanel,close:closeDialog,select:selectInventoryFilter});
 function filterName(value){return validDate(value)?value+' 到期':inventoryFilterNames[value];}
 const inventoryFilterNames={all:'全部库存',soon:'需关注',unknown:'待确认',expired:'已过标注日',today:'今天到期',near:'临期',upcoming:'即将到期',opened:'已开封'};
@@ -379,6 +383,7 @@ function updateStory(total,counts){
   $('shelf-story').hidden=!counts.total||state.loading;
   $('inventory-view').classList.toggle('empty-shelf',!total&&!state.loading&&!scoped);
   $('inventory-view').classList.toggle('empty-results',!!total&&!counts.total);
+  text('stamp-month',Number(state.today?.slice(5,7))+' 月');text('stamp-day',Number(state.today?.slice(-2)));
   text('story-number',counts.attention||counts.total);
   text('story-title',counts.attention?' 条记录需关注':scoped?' 条记录符合条件':' 条记录在架');
   const shortcut=$('story-filter');
@@ -427,14 +432,15 @@ function render(){
     const fresh=item.id===state.freshItemId;const row=element('article',`food-row${fresh?' new-entry':''}`);row.dataset.itemId=item.id;
     const drawing=foodDrawing(item);
     const main=element('div','food-main');const name=action(item.name,()=>openDetail(item),'food-name');name.setAttribute('aria-label',`查看${item.name}的食品记录`);main.append(name);
-    const meta=element('div','food-meta');meta.append(element('span','',`${item.quantity} ${item.unit} · ${locationNames[item.location]||'常温'}`));if(item.brand)meta.append(element('span','',item.brand));if(item.openedAt)meta.append(element('span','opened-tag','已开封'));main.append(meta);
+    const meta=element('div','food-meta');meta.append(element('span','',`${item.quantity} ${item.unit} · ${locationNames[item.location]||'常温'}`));if(item.brand)meta.append(element('span','',item.brand));if(item.openedAt)meta.append(element('span','opened-tag',openingText(item)));if(item.snoozeUntil>state.today)meta.append(element('span','snooze-tag','暂停至 '+item.snoozeUntil.slice(5).replace('-','/')));main.append(meta);
     const date=element('div',`food-date due-${item.status}`);const status=element('span','date-status',item.status==='expired'?`已过 ${Math.abs(item.daysLeft)} 天`:dueText(item));
-    status.setAttribute('aria-label',dueText(item));date.append(status);if(item.expiryDate){const sameYear=state.today&&item.expiryDate.slice(0,4)===state.today.slice(0,4);
+    status.setAttribute('aria-label',dueText(item));date.append(status);if(item.expiryDate&&item.status!=='unknown'){const sameYear=state.today&&item.expiryDate.slice(0,4)===state.today.slice(0,4);
       const time=element('time','',sameYear?item.expiryDate.slice(5).replace('-','/'):item.expiryDate);
       time.dateTime=item.expiryDate;time.title=item.expiryDate;time.setAttribute('aria-label',item.expiryDate);date.append(time,element('small','date-source',item.expirySource==='computed'?'标签推算':item.expirySource==='manual'?'用户确认':'包装标注'));}else date.append(element('span','date-pending','暂不提醒'));
     const actions=element('div','row-actions');
     if(item.status==='unknown')actions.append(itemAction(item,'补日期',()=>editExpiry(item),'row-action fix-date'));
-    if(!item.openedAt)actions.append(itemAction(item,'记开封',event=>recordOpening(item,event.currentTarget),'row-action'));else actions.append(itemAction(item,'撤销开封',event=>undoOpening(item,event.currentTarget),'row-action'));
+    if(!item.openedAt)actions.append(itemAction(item,state.capabilities.inventoryV4&&item.quantity>1?'开 1 '+item.unit:'记开封',event=>recordOpening(item,event.currentTarget),'row-action'));
+    else actions.append(itemAction(item,'撤销开封',event=>undoOpening(item,event.currentTarget),'row-action'));
     actions.append(itemAction(item,useLabel(item),event=>consumeItem(item,event.currentTarget),'row-action consume-button'));
     row.append(drawing,main,date,actions);container.append(row);
     if(item.hasPhoto)loadThumbnail(item,drawing,version);
@@ -510,14 +516,14 @@ function applySavedItem(item,removeId){
  state.items=orderInventoryItems(state.items);state.loading=false;state.error='';render();
 }
 function refreshAfterMutation(context){if(!isCurrent(context))return;void refresh().catch(error=>{if(isCurrent(context))setConnectionNotice(`变更已保存，库存刷新未完成：${error.message||'请联网后重试'}。`);});}
-async function recordOpening(item,button){return mutateItem(item,button,async(context,release)=>{
- const version=detailVersion,result=await context.client.request(`/api/items/${encodeURIComponent(item.id)}/open`,{method:'POST',body:{expectedRevision:item.revision??null}});if(!isCurrent(context))return;release();closeOriginatingDetail(item,version);applySavedItem(result.item);
- announce('已记录今天开封；包装到期日期保持原样',result.item?.openedAt&&result.item.openedOperationId?current=>undoOpening(result.item,null,current):undefined,'撤销开封',{itemId:item.id,isUndo:true,valid:()=>state.items.some(record=>record.id===item.id&&record.openedAt===result.item.openedAt&&record.openedOperationId===result.item.openedOperationId&&!record.consumedAt&&!record.isRemoved)});
+async function recordOpening(item,button,amount=Math.min(1,item.quantity),reconcile=false){return mutateItem(item,button,async(context,release)=>{
+ const version=detailVersion,result=await context.client.request(`/api/items/${encodeURIComponent(item.id)}/open`,{method:'POST',body:{expectedRevision:item.revision??null,...(state.capabilities.inventoryV4?{amount,reconcile}:{})}});if(!isCurrent(context))return;release();closeOriginatingDetail(item,version);applySavedItem(result.item);
+ announce(state.capabilities.inventoryV4?openingText(result.item)+'，总量不变':'已记录今天开封；包装到期日期保持原样',result.item?.openedAt&&result.item.openedOperationId?current=>undoOpening(result.item,null,current):undefined,'撤销开封',{itemId:item.id,isUndo:true,valid:()=>state.items.some(record=>record.id===item.id&&record.openedAt===result.item.openedAt&&record.openedOperationId===result.item.openedOperationId&&!record.consumedAt&&!record.isRemoved)});
  await refreshAfterMutation(context);return true;
 });}
 async function undoOpening(item,button,feedbackCurrent){return mutateItem(item,button,async(context,release)=>{
- const version=detailVersion,result=await context.client.request(`/api/items/${encodeURIComponent(item.id)}/unopen`,{method:'POST',body:{openedAt:item.openedAt,...(item.openedOperationId?{expectedOpenedOperationId:item.openedOperationId}:{})}});if(!isCurrent(context))return;release();closeOriginatingDetail(item,version);applySavedItem(result.item);
- if(!feedbackCurrent||feedbackCurrent())announce('已撤销开封记录；包装到期日期保持原样');await refreshAfterMutation(context);return true;
+ const version=detailVersion,result=await context.client.request(`/api/items/${encodeURIComponent(item.id)}/unopen`,{method:'POST',body:{openedAt:item.openedAt,...(state.capabilities.inventoryV4?{expectedRevision:item.revision??null}:{}),...(item.openedOperationId?{expectedOpenedOperationId:item.openedOperationId}:{})}});if(!isCurrent(context))return;release();closeOriginatingDetail(item,version);applySavedItem(result.item);
+ if(!feedbackCurrent||feedbackCurrent())announce(result.item.openedAt?'已撤销本次开封，'+openingText(result.item):'已撤销开封记录；包装到期日期保持原样');await refreshAfterMutation(context);return true;
 },feedbackCurrent);}
 async function restoreItem(item,button,feedbackCurrent,expectedConsumedAt,expectedConsumedOperationId,removalGuard){return mutateItem(item,button,async(context,release)=>{
  const version=detailVersion,result=await context.client.request(`/api/items/${encodeURIComponent(item.id)}/restore`,{method:'POST',body:removalGuard|| (expectedConsumedAt?{expectedConsumedAt,...(expectedConsumedOperationId?{expectedConsumedOperationId}:{})}:{expectedRevision:item.revision??null})});if(!isCurrent(context))return;release();closeOriginatingDetail(item,version);applySavedItem(result.item);
@@ -526,7 +532,7 @@ async function restoreItem(item,button,feedbackCurrent,expectedConsumedAt,expect
    if(target&&!$('detail-dialog').open)target.scrollIntoView({block:'nearest'});
    announce(target?'已恢复到食品架':'已恢复到食品架，当前筛选下不可见');
  }
- await refreshAfterMutation(context);if(!isCurrent(context))return;const hash=window.location.hash;if(hash.startsWith('#archive/'))void openArchive(hash.endsWith('removed')?'removed':'consumed');return true;
+ await refreshAfterMutation(context);if(!isCurrent(context))return;const hash=window.location.hash;if(hash.startsWith('#archive/'))void openArchive(hash.slice(9));return true;
 },feedbackCurrent);}
 function readArchive(kind,context,revision){
  const active=archiveFlights.get(kind);if(active&&active.revision===revision&&isCurrent(active.context))return active.promise;
@@ -538,13 +544,14 @@ async function openArchive(kind){
  revokePhotos('detail');const context=requestContext(),version=++detailVersion,revision=archiveRevision,hash=`#archive/${kind}`,body=$('detail-body'),footer=$('detail-actions');
  const current=()=>isCurrent(context)&&revision===archiveRevision&&version===detailVersion&&$('detail-dialog').open&&window.location.hash===hash;
  const draw=(items,cached=false,error='')=>{
-  body.replaceChildren();const tabs=element('div','button-row archive-tabs');tabs.append(action('已吃完',()=>openArchive('consumed'),kind==='consumed'?'primary':'secondary'),action('已移除',()=>openArchive('removed'),kind==='removed'?'primary':'secondary'));body.append(tabs,element('p','help-text',kind==='removed'?'移除后保留记录与照片 30 天，到期自动永久清理；此前可以恢复。旧版本已丢失的照片无法补回。':'已吃完记录保留在这里，需要时可恢复到食品架。'));
+  body.replaceChildren();const tabs=element('div','button-row archive-tabs');tabs.append(action('已吃完',()=>openArchive('consumed'),kind==='consumed'?'primary':'secondary'),action('已移除',()=>openArchive('removed'),kind==='removed'?'primary':'secondary'));if(state.capabilities.inventoryV4)tabs.append(action('已丢弃',()=>openArchive('discarded'),kind==='discarded'?'primary':'secondary'));
+  body.append(tabs,element('p','help-text',kind==='discarded'?'丢弃记录计入月报，恢复后撤销。':kind==='removed'?'移除后保留记录与照片 30 天，到期自动永久清理；此前可以恢复。旧版本已丢失的照片无法补回。':'已吃完记录保留在这里，需要时可恢复到食品架。'));
   if(cached)body.append(element('p',error?'form-error':'help-text',error||'已显示上次同步结果，正在更新归档；更新完成后可恢复记录。'));
   if(!items.length)body.append(element('p','empty-state','这里还没有归档记录。'));
-  for(const item of items){const row=element('article','archive-row');row.dataset.itemId=item.id;const restore=itemAction(item,'恢复到食品架',event=>{if(!cached&&current())return restoreItem(item,event.currentTarget);},'secondary');if(cached)restore.disabled=true;row.append(action(item.name,()=>{if(current())return openDetail(item);},'food-name'),element('p','help-text',kind==='removed'?`移除于 ${item.removedAt?formatArchiveTimestamp(item.removedAt):'记录升级后开始保留'}`:`吃完于 ${item.consumedAt?formatArchiveTimestamp(item.consumedAt):'已记录'}`),restore);body.append(row);}
+  for(const item of items){const row=element('article','archive-row');row.dataset.itemId=item.id;const restore=itemAction(item,'恢复到食品架',event=>{if(!cached&&current())return restoreItem(item,event.currentTarget);},'secondary');if(cached)restore.disabled=true;row.append(action(item.name,()=>{if(current())return openDetail(item);},'food-name'),element('p','help-text',kind==='removed'?`移除于 ${item.removedAt?formatArchiveTimestamp(item.removedAt):'记录升级后开始保留'}`:kind==='discarded'?'已丢弃 · '+item.discardReason+' · '+formatArchiveTimestamp(item.discardedAt):`吃完于 ${item.consumedAt?formatArchiveTimestamp(item.consumedAt):'已记录'}`),restore);body.append(row);}
   if(error)body.append(action('重新读取',()=>openArchive(kind),'secondary'));
  };
- text('detail-title',kind==='removed'?'已移除记录':'已吃完记录');const stored=archiveCache.get(kind),cached=stored&&stored.revision===revision&&stored.expires>environment.Date.now()&&isCurrent(stored.context)?stored.items:null;
+ text('detail-title',kind==='discarded'?'已丢弃记录':kind==='removed'?'已移除记录':'已吃完记录');const stored=archiveCache.get(kind),cached=stored&&stored.revision===revision&&stored.expires>environment.Date.now()&&isCurrent(stored.context)?stored.items:null;
  if(cached)draw(cached,true);else body.replaceChildren(element('p','help-text','正在读取归档…'));
  footer.replaceChildren(action('返回我的食品',()=>closeDialog($('detail-dialog'))));enterView($('detail-dialog'),hash);
  try{const data=await readArchive(kind,context,revision);if(!isCurrent(context)||revision!==archiveRevision)return;archiveCache.set(kind,{items:data.items,revision,context,expires:environment.Date.now()+30000});if(current())draw(data.items);}
@@ -666,7 +673,7 @@ async function lookupBarcode(){
     const matches=Array.isArray(data.matches)?data.matches:[];
     text('barcode-status',matches.length?`找到 ${matches.length} 个历史商品，请选择并核对。${data.truncated?'仅显示前 20 个，请补齐条码缩小范围。':''}`:'未找到同款，你可以继续手动填写。');
     for(const candidate of matches){
-      const row=element('li','barcode-candidate');row.append(element('strong','',candidate.name),element('span','',`${candidate.brand||'未记品牌'} · ${candidate.barcode} · 在库 ${candidate.activeCount} 条 · 已吃完 ${candidate.consumedCount} 条`));
+      const row=element('li','barcode-candidate');row.append(element('strong','',candidate.name),element('span','',`${candidate.brand||'未记品牌'} · ${candidate.barcode} · 在库 ${candidate.activeCount} 条 · 已吃完 ${candidate.consumedCount} 条${candidate.discardedCount?` · 已丢弃 ${candidate.discardedCount} 条`:""}`));
       row.append(action('复用商品信息',()=>{
         if(!current())return;
         applyProductIdentity(candidate);
@@ -685,7 +692,7 @@ formValue('barcode').addEventListener('input',()=>{
 $('barcode-lookup').addEventListener('click',lookupBarcode);
 const editableFields=['barcode',...Object.values(draftGroups).flat().filter(name=>!['expirySource','expiryPending'].includes(name))];
 function draftContext(){return {identity:state.editorIdentity,editorVersion:state.editorVersion,photoVersion:state.photoVersion,textVersion:0,today:state.today};}
-function clearReview(){clearVoiceResults();invalidateChecks();state.aiSuggestions=[];$('ai-suggestions').replaceChildren();}
+function clearReview(){toolsUI.showEvidence();clearVoiceResults();invalidateChecks();state.aiSuggestions=[];$('ai-suggestions').replaceChildren();}
 function reviewSnapshot(){return JSON.stringify({draft:readDraft(),controls:Object.fromEntries(Object.keys(state.draft?.fields||{}).filter(name=>!['expirySource','expiryPending'].includes(name)).map(name=>[name,String(formValue(name).value)])),photoVersion:state.photoVersion,editId:state.editId});}
 function reviewControlsAgree(){return !!state.draft&&Object.entries(state.draft.fields).filter(([name])=>!['expirySource','expiryPending'].includes(name)).every(([name,cell])=>String(formValue(name).value)===String(cell.value??''));}
 function invalidateChecks(){state.confirmedSnapshot=null;$('confirm-draft').checked=false;}
@@ -740,12 +747,15 @@ function updateExpiryPreview(){
   if(value.expiryDate&&state.draft.fields.expiryDate.origin==='voice'){const today=localToday(new environment.Date()),days=daysUntil(value.expiryDate,today);preview=`语音补充到期日期：${value.expiryDate} · 待核对。${days===null?'':`按设备本地日期 ${today}，${days<0?`已过 ${-days} 天`:`剩余 ${days} 天`}。`}`;}
   else if(!value.expiryDate&&readDraft().expiryPending)preview=state.voiceReview?.parsed.patch.expiryPending?'语音日期存在歧义，保持待确认；请手动选择完整到期日，不自动取范围中的某一天。':'包装到期日期不完整或有冲突，暂不自动计算；请补拍核对或手动填写完整到期日。';
   else if(!value.expiryDate&&value.productionDate&&value.shelfLife&&!errors.some(error=>error.startsWith('生产日期')))preview='保存后由服务器根据完整生产日期与保质期计算到期日期。请先核对包装事实。';
-  text('date-preview',preview);const production=readDraft();text('production-date-status',production.productionDate?({ai:'AI 草稿 · 待核对：完整生产日期，请对照包装。',user:'用户填写，请核对。',saved:'已有记录，请核对。',record:'已有记录，请核对。',voice:'语音补充 · 待核对，请对照包装。'}[editorSources(state.draft).productionDate?.channel]||'完整生产日期；请对照包装核对。'):production.productionRaw?'生产日期待确认，标签原文已保留。':'生产日期待补充，可留空。');
+  const checked=previewDate(value);
+  $('date-preview').classList.toggle('conflict',!!checked?.error);
+  for(const field of ['productionDate','expiryDate','openedAt'])formValue(field).setAttribute('aria-invalid',String(!!checked?.error&&(field==='productionDate'||field===(checked.error.startsWith('开封')?'openedAt':'expiryDate'))));
+  text('date-preview',checked?.text||preview);const production=readDraft();text('production-date-status',production.productionDate?({ai:'AI 草稿 · 待核对：完整生产日期，请对照包装。',user:'用户填写，请核对。',saved:'已有记录，请核对。',record:'已有记录，请核对。',voice:'语音补充 · 待核对，请对照包装。'}[editorSources(state.draft).productionDate?.channel]||'完整生产日期；请对照包装核对。'):production.productionRaw?'生产日期待确认，标签原文已保留。':'生产日期待补充，可留空。');
 }
 function setPreview(source){const img=$('photo-preview');img.src=source||'';img.hidden=!source;$('photo-placeholder').hidden=!!source;}
 
 function photoPayload(){return state.photos.map(p=>p.id?{id:p.id}:{imageDataUrl:p.imageDataUrl});}
-function renderPhotoList(){
+function renderPhotoList(){toolsUI.showEvidence();
  $('editor-photos').classList.toggle('has-photo',!!(state.photos.length||state.legacyPhoto));
  text('photo-summary',state.photos.length?`${state.photos.length} 张 · 点此查看或补充`:state.legacyPhoto?'已保存照片 · 点此查看':'拍照或从相册添加');
  const host=$('photo-thumbnails');host.replaceChildren();photoRemoveButtons=[];setPreview(state.photos[0]?.preview||state.photos[0]?.imageDataUrl||null);
@@ -859,7 +869,7 @@ $('identify').addEventListener('click',()=>{stopVoice('');barcodeScanner.stop();
   state.identifyPending=photoVersion;updateEditorControls();
   if(!(await confirmAction('同意上传照片并识别？',`当前 ${photos.length} 张照片将上传阿里云百炼，用于提取包装信息。尽量只拍包装，避免人脸/住址。识别只会补齐未接管的字段；冲突内容将作为建议，由你选择。`,'同意上传并识别'))){if(current()){state.identifyPending=null;updateEditorControls();}return;}
   if(!current())return;invalidateChecks();state.aiSuggestions=[];renderAISuggestions();clearBarcodeLookup();identifyController=new AbortController();state.identifyPending=photoVersion;updateEditorControls();message('ai-status','正在读取包装，可停止等待并手动填写…');
-  try{const data=await context.client.request('/api/identify',{method:'POST',body:state.editId?{itemId:state.editId,photos,photoRevision:state.photoRevision}:{imageDataUrls:photos.map(p=>p.imageDataUrl)},signal:identifyController.signal});if(!current())return;const merged=mergeDraft(state.draft,data.draft||{},mergeContext);commitDraft(merged);if(merged.changedFields.some(name=>['productionDate','productionRaw','productionDateRaw','shelfLifeValue','shelfLifeUnit'].includes(name))){$('more-dates').open=true;}state.aiSuggestions=merged.suggestions;renderAISuggestions();message('draft-notice',(data.warnings||[]).join('\n'));message('ai-status',data.draft?.confidence==='low'?'识别完成，部分信息待补充。':'识别完成。');$('editor-photos').open=false;text('editor-title',state.editId?'编辑食品记录':'核对包装信息');text('editor-step','识别内容已填入，请对照包装核对');$('editor-dialog').scrollTop=0;formValue('name').focus({preventScroll:true});}
+  try{const data=await context.client.request('/api/identify',{method:'POST',body:state.editId?{itemId:state.editId,photos,photoRevision:state.photoRevision}:{imageDataUrls:photos.map(p=>p.imageDataUrl)},signal:identifyController.signal});if(!current())return;const merged=mergeDraft(state.draft,data.draft||{},mergeContext);commitDraft(merged);toolsUI.showEvidence(data.evidence,state.photos);if(merged.changedFields.some(name=>['productionDate','productionRaw','productionDateRaw','shelfLifeValue','shelfLifeUnit'].includes(name))){$('more-dates').open=true;}state.aiSuggestions=merged.suggestions;renderAISuggestions();message('draft-notice',(data.warnings||[]).join('\n'));message('ai-status',data.draft?.confidence==='low'?'识别完成，部分信息待补充。':'识别完成。');$('editor-photos').open=false;text('editor-title',state.editId?'编辑食品记录':'核对包装信息');text('editor-step','识别内容已填入，请对照包装核对');$('editor-dialog').scrollTop=0;formValue('name').focus({preventScroll:true});}
   catch(error){if(!current())return;message('ai-status','包装未完成识别，请按照片手动填写。');throw error;}
   finally{if(current()){state.identifyPending=null;identifyController=null;}}
 },null,'food-error').finally(()=>{updateEditorControls();setTimeout(()=>{if(isCurrent(focusContext)&&focusVersion===state.editorVersion&&$('editor-dialog').open&&document.activeElement===document.body)$('identify').focus();},0);});});
@@ -984,22 +994,87 @@ async function repeatPurchase(item,context){
   text('editor-title','再记同款');
   message('draft-notice','已带入名称、品牌、类别和单位。请核对新包装的日期、数量和位置。');
 }
+async function changeRecord(item,button,op,body){
+ return mutateItem(item,button,async(context,release)=>{
+  const version=detailVersion;
+  const {item:saved}=await context.client.request('/api/items/'+item.id+'/'+op,{method:'POST',body:{expectedRevision:item.revision??null,...body}});
+  if(!isCurrent(context))return;
+  release();closeOriginatingDetail(item,version);applySavedItem(saved);
+  if(op==='discard')announce('已记为丢弃，可在归档恢复',
+    current=>restoreItem(saved,null,current,saved.consumedAt,saved.consumedOperationId),'撤销丢弃',
+    {itemId:item.id,isUndo:true,valid:()=>!state.items.some(row=>row.id===item.id)});
+  else announce(saved.snoozeUntil?'已暂停提醒至 '+saved.snoozeUntil:'已恢复日期提醒');
+  refreshAfterMutation(context);
+ });
+}
+function addExtraActions(item,host){
+ const old=!!item.openedAt&&item.openedQuantity==null&&item.quantity>1;
+ const left=Math.round((item.quantity-(item.openedQuantity||0))*100)/100;
+ const owner=requestContext(),version=detailVersion;
+ const active=()=>isCurrent(owner)&&version===detailVersion&&$('detail-dialog').open;
+ async function ask(title,message,label,field){
+   const answer=confirmAction(title,message,label);
+   const box=element('label','choice-field',field.getAttribute('aria-label'));
+   box.append(field);$('confirm-message').after(box);
+   const yes=$('confirm-yes');
+   if(field.type==='number'){
+     field.required=true;
+     const hint=element('span','form-error');
+     hint.setAttribute('role','status');
+     box.append(hint);
+     const validate=()=>{
+       yes.disabled=!field.checkValidity()||!validQuantity(field.valueAsNumber);
+       field.setAttribute('aria-invalid',String(yes.disabled));
+       hint.textContent=yes.disabled?'请输入 0.01 至 '+left+' 之间的数量，最多两位小数。':'';
+       hint.hidden=!yes.disabled;
+     };
+     field.addEventListener('input',validate);
+     validate();
+   }
+   try{return await answer&&active()}finally{yes.disabled=false;box.remove()}
+ }
+ if(left>0&&(item.quantity>1||item.openedQuantity))host.append(itemAction(item,old?'核对已开份数':'按数量开封',async e=>{
+   const button=e.currentTarget,field=element('input');
+   Object.assign(field,{type:'number',min:'0.01',max:String(left),step:'0.01',value:String(Math.min(1,left))});
+   field.setAttribute('aria-label',old?'已开封数量':'本次开封数量');
+   if(await ask('分份开封','共 '+item.quantity+' '+item.unit+'。记录首次开封日期，总量不变。','确认',field)){
+     if(!field.checkValidity()||!field.value)return announce('请输入不超过 '+left+' 的有效数量');
+     return recordOpening(item,button,field.valueAsNumber,old);
+   }
+ },'secondary'));
+ if(item.expiryDate&&item.status!=='unknown'){
+  const paused=item.snoozeUntil>state.today;
+  host.append(itemAction(item,paused?'恢复提醒':'暂停提醒',async e=>{
+   const button=e.currentTarget;
+   if(paused)return changeRecord(item,button,'snooze',{days:0});
+   const field=element('select');field.setAttribute('aria-label','暂停时长');
+   for(const n of [1,3,7]){const option=element('option','',n===1?'到明天':n+' 天');option.value=String(n);field.append(option)}
+   if(await ask('暂停这条提醒','邮件与本机提醒同步后生效，包装日期不变。','暂停',field))return changeRecord(item,button,'snooze',{days:Number(field.value)});
+  },'secondary'));
+ }
+ host.append(itemAction(item,'记为丢弃',async e=>{
+   const button=e.currentTarget,field=element('select');field.setAttribute('aria-label','丢弃原因（选填）');
+   for(const reason of ['未说明','忘记使用','买多了','包装破损','其他'])field.append(element('option','',reason));
+   if(await ask('记录丢弃？',item.name+' · 剩余 '+item.quantity+' '+item.unit+' 将移入已丢弃归档，可恢复。','确认丢弃',field))return changeRecord(item,button,'discard',{reason:field.value});
+ },'secondary'));
+}
 async function openDetail(item){
   if(editorActive()&&!allowEditorLeave)return requestEditorLeave(()=>openDetail(item));
-  revokePhotos('detail');const context=requestContext(),epoch=state.epoch,version=++detailVersion;const body=$('detail-body');body.replaceChildren();text('detail-title',item.name);const hero=element('div','detail-hero');const drawing=foodDrawing(item);const summary=element('div');summary.append(element('p',`detail-due due-${item.status}`,dueText(item)),element('p','detail-expiry',item.expiryDate?`${item.expirySource==='computed'?'计算到期日期':item.expirySource==='manual'?'用户确认到期日期':'包装到期日期'} ${item.expiryDate}`:'日期待你对照包装补充'));hero.append(drawing,summary);body.append(hero);
+  revokePhotos('detail');const context=requestContext(),epoch=state.epoch,version=++detailVersion;const body=$('detail-body');body.replaceChildren();text('detail-title',item.name);const hero=element('div','detail-hero');const drawing=foodDrawing(item);const summary=element('div');summary.append(element('p',`detail-due due-${item.status}`,dueText(item)),element('p','detail-expiry',item.status==='unknown'&&item.expiryDate?'日期信息有冲突，请编辑核对':item.expiryDate?`${item.expirySource==='computed'?'计算到期日期':item.expirySource==='manual'?'用户确认到期日期':'包装到期日期'} ${item.expiryDate}`:'日期待你对照包装补充'));hero.append(drawing,summary);body.append(hero);
   const shortcuts=element('div','detail-shortcuts');
   if(!item.isRemoved){
     if(!item.consumedAt&&item.quantity===1&&canPortion(item)){
       shortcuts.append(itemAction(item,'记用量',event=>consumeItem(item,event.currentTarget,true),'secondary'));
     }
     shortcuts.append(itemAction(item,'再记同款',()=>repeatPurchase(item,context),'secondary'));
-    body.append(shortcuts);
+    if(item.consumedAt)body.append(shortcuts);
   }
   const list=element('dl','detail-list');
   const facts=[
     ['数量与位置',item.quantity+' '+item.unit+'，'+(locationNames[item.location]||'常温')],
     ['品牌 / 类别',[item.brand,item.category!=='other'&&categoryNames[item.category]].filter(Boolean).join(' / ')],
-    ['开封日期',item.openedAt||'尚未记录开封'],
+    ['首次开封',item.openedAt||'尚未记录开封'],['开封余量',openingText(item)],
+    ['暂停提醒至',item.snoozeUntil>state.today?item.snoozeUntil:null],
     ['生产日期',item.productionDate],
     ['保质期',item.shelfLife&&item.shelfLife.value+' '+({days:'天',months:'个月',years:'年'}[item.shelfLife.unit]||'')],
     ['标签日期原文',item.expiryRaw],['生产日期原文',item.productionRaw],
@@ -1008,11 +1083,22 @@ async function openDetail(item){
   ];
   for(const [label,value] of facts)if(value)list.append(element('dt','',label),element('dd','',value));
   body.append(list,element('p','help-text','记录开封不会改变已保存的日期。'));
-  const footer=$('detail-actions');footer.replaceChildren();footer.append(itemAction(item,'移除记录',event=>{if(isCurrent(context))return removeItem(item,event.currentTarget);},'text-button danger'));
+  const footer=$('detail-actions');footer.replaceChildren();
+  if(!item.consumedAt&&!item.isRemoved){
+   if(state.capabilities.inventoryV4)addExtraActions(item,shortcuts);
+   const extra=element('details','more-record');
+   extra.append(element('summary','','更多操作'),itemAction(item,'移除记录',event=>{if(isCurrent(context))return removeItem(item,event.currentTarget);},'text-button danger'));
+   body.append(shortcuts);if(state.capabilities.inventoryV4)body.append(extra);else footer.append(extra.children[1]);
+  }
+  const shortcutIcons={'再记同款':'copy-plus','记用量':'circle-minus','按数量开封':'open','核对已开份数':'open','暂停提醒':'bell-off','恢复提醒':'bell-ring','记为丢弃':'trash-2'};
+  for(const button of shortcuts.children){
+    const glyph=shortcutIcons[button.textContent];
+    if(glyph)button.append(icon(glyph));
+  }
   const right=element('div','button-row');right.append(itemAction(item,'编辑',()=>openEditor(item),'secondary'));
-  if(!item.openedAt)right.append(itemAction(item,'记录开封',event=>recordOpening(item,event.currentTarget),'secondary'));else right.append(itemAction(item,'撤销开封',event=>undoOpening(item,event.currentTarget),'secondary'));
+  if(!item.openedAt)right.append(itemAction(item,state.capabilities.inventoryV4&&item.quantity>1?'开 1 '+item.unit:'记录开封',event=>recordOpening(item,event.currentTarget),'secondary'));else right.append(itemAction(item,'撤销开封',event=>undoOpening(item,event.currentTarget),'secondary'));
   right.append(itemAction(item,useLabel(item),event=>consumeItem(item,event.currentTarget),'primary'));footer.append(right);enterView($('detail-dialog'),`#food/${encodeURIComponent(item.id)}`);
-  if(item.isRemoved||item.consumedAt){body.insertBefore(element('p','form-notice',item.isRemoved?'已移除 · 记录与照片保留 30 天，之后自动永久清理。':'已吃完 · 可恢复到食品架。'),hero);footer.replaceChildren(itemAction(item,'恢复到食品架',event=>restoreItem(item,event.currentTarget),'primary'),action('查看归档',()=>openArchive(item.isRemoved?'removed':'consumed'),'secondary'));}
+  if(item.isRemoved||item.consumedAt){body.insertBefore(element('p','form-notice',item.isRemoved?'已移除 · 记录与照片保留 30 天，之后自动永久清理。':item.discardedAt?'已丢弃 · '+item.discardReason:'已吃完 · 可恢复到食品架。'),hero);footer.replaceChildren(itemAction(item,'恢复到食品架',event=>restoreItem(item,event.currentTarget),'primary'),action('查看归档',()=>openArchive(item.isRemoved?'removed':item.discardedAt?'discarded':'consumed'),'secondary'));}
   if(item.hasPhoto||item.photos?.length){const gallery=element('div','detail-gallery');body.append(gallery);const photos=item.photos?.length?item.photos:[{}];await Promise.all(photos.map(async(entry,index)=>{const photo=element('img','detail-photo');photo.alt=`${item.name}的包装照片 ${index+1}`;const slot=element('div');gallery.append(slot);try{const blob=await context.client.photo(item.id,entry.id,photoSignal('detail'));if(!isCurrent(context)||epoch!==state.epoch||version!==detailVersion||!$('detail-dialog').open)return;photo.src=privatePhoto(blob,'detail');slot.append(photo);
       if(index===0){
         const cover=element('img','detail-cover');
@@ -1061,6 +1147,9 @@ $('profile-form').addEventListener('submit',async event=>{
 });
 
 function renderSettings(){
+  $('open-report').hidden=!state.capabilities.inventoryV4||!state.user;
+  $('next-notice').hidden=!state.settings.enabled&&!state.nativeEnabled;
+  text('next-notice',upcomingText(state.items,state.settings,state.user,state.nativeEnabled,new environment.Date()));
   renderProfile();
   const settings=state.settings;const user=state.user;text('account-label',user?.emailVerified?'我的账号':'邮箱登录 / 找回');text('email-state',user?.emailVerified?'邮箱已验证':user?'本机访客':'尚未连接');
   if(!state.emailDirty&&document.activeElement!==$('email-input'))$('email-input').value=user?.email||settings.email||'';
@@ -1072,7 +1161,7 @@ function renderSettings(){
   $('account-reconnect').hidden=!!user||!api.token;$('email-form').hidden=!!user?.emailVerified;text('account-availability',user?.emailVerified?'已通过邮箱验证。更换账号请先退出；登录不会自动开启邮件提醒。':!user?'请先连接食品架，再通过邮箱验证码登录或找回记录。':!smtp?'登录验证码暂时无法发送：服务器邮件服务不可用。已有食品架仍可使用，请稍后重试。':'通过邮箱验证码登录。新邮箱会完成验证；已有邮箱可找回食品架。登录不会自动开启邮件提醒。');
   $('send-code').disabled=!smtp||!user;$('email-enabled').disabled=(!smtp||!user?.emailVerified)&&!settings.enabled;
   $('test-email').disabled=!smtp||!user?.emailVerified;
-  for(const id of ['reminder-time','reminder-days','save-reminders'])$(id).disabled=!user;$('reminder-account').hidden=!!user?.emailVerified||!smtp;text('reminder-rule-summary',`当前规则 · ${settings.daysBefore?'提前 '+settings.daysBefore+' 天':'到期当天'}，每天 ${settings.time||'09:00'}`);
+  for(const id of ['reminder-time','reminder-days','save-reminders'])$(id).disabled=!user;$('reminder-account').hidden=!!user?.emailVerified||!smtp;text('reminder-rule-summary',`当前规则 · ${settings.daysBefore?'提前 '+settings.daysBefore+' 天':'到期当天'}，${settings.time||'09:00'} 汇总`);
   if(!state.settingsDirty){$('email-enabled').checked=!!settings.enabled;$('reminder-time').value=settings.time||'09:00';$('reminder-days').value=String(settings.daysBefore??3);}
   if(!$('reminder-days').value){const option=element('option','',`提前 ${settings.daysBefore} 天`);option.value=String(settings.daysBefore);$('reminder-days').append(option);$('reminder-days').value=option.value;}
   if(!state.settingsDirty)text('reminder-feedback',settings.lastError?settings.lastError:settings.lastSentAt?`上次邮件发送记录：${new environment.Date(settings.lastSentAt).toLocaleString('zh-CN')}`:'尚无邮件发送记录。');
@@ -1172,7 +1261,7 @@ $('native-enabled').addEventListener('change',event=>attempt(async()=>{
 },null));
 $('native-test').addEventListener('click',event=>attempt(async()=>{await deviceBridge.testNativeNotification();renderNativeState();const status=deviceBridge.nativeStatus();if(!status.testScheduled)throw new Error(status.reason||'测试通知尚未安排，请检查手机通知权限');announce('已安排约 10 秒后的本机测试，请关闭界面并检查手机通知栏；收到后再确认送达。');},event.currentTarget));
 async function startGuest(){const epoch=state.epoch,client=api;if(guestRequests.has(client))return guestRequests.get(client);const flight=(async()=>{try{const data=await client.createSession();if(epoch!==state.epoch||client!==api)return;state.user=data.user;await persistToken();if(epoch!==state.epoch||client!==api)return;await refresh();}catch(error){if(epoch!==state.epoch||client!==api)return;state.loading=false;state.transitionError=true;state.error=connectionErrorMessage(error);render();renderSettings();throw error;}})();guestRequests.set(client,flight);try{return await flight;}finally{guestRequests.delete(client);}}
-function clearPrivateViews(){notificationChange=null;closeShelfPanels();expiryCalendar.reset();$('expiry-option').value='';text('expiry-option','');resetFilters({renderNow:false});$('filter-mode').value='all';profileDraft=null;profileBaseline=null;profileOwner=null;profilePending=false;profileClosing=null;if($('profile-discard-dialog').open)closeDialog($('profile-discard-dialog'),false);if($('profile-dialog').open)closeDialog($('profile-dialog'),false);archiveRevision++;archiveCache.clear();archiveFlights.clear();clearToast();editorBaseline=null;editorOwner=null;editorRoute='';editorLeave=null;if($('unsaved-dialog').open)closeDialog($('unsaved-dialog'),false);inventoryReturn=null;itemMutations.clear();state.savePending=null;datePicker?.close(false);releasePhotoPicker();stopVoice('');thumbnails.reset();$('home-voice-text').value='';$('home-voice-composer').hidden=true;renderHomeVoiceDisclosure();$('upcoming-list').replaceChildren();barcodeScanner.stop();entryVersion++;state.entryPending=false;hideWelcome();clearReview();state.draft=null;state.editorIdentity=null;clearBarcodeLookup();cancelIdentify(false);clearTimeout(searchTimer);state.settingsDirty=false;state.emailDirty=false;state.serverDirty=false;state.settings={enabled:false,time:'09:00',daysBefore:3};$('email-input').value='';$('email-code').value='';$('verify-form').hidden=true;for(const id of ['email-feedback','reminder-feedback','server-feedback'])text(id,'');state.settingsVersion++;state.freshItemId=null;state.editorVersion++;state.photoVersion++;state.photoPending=false;state.identifyPending=null;detailVersion++;inventoryVersion++;state.photos=[];state.editId=null;for(const id of ['detail-dialog','editor-dialog'])if($(id).open)closeDialog($(id));$('food-form').reset();invalidateChecks();setPreview(null);$('detail-body').replaceChildren();$('inventory').replaceChildren();for(const scope of new Set([...photoScopes.keys(),...photoReadScopes.keys()]))revokePhotos(scope);}
+function clearPrivateViews(){toolsUI.reset();notificationChange=null;closeShelfPanels();expiryCalendar.reset();$('expiry-option').value='';text('expiry-option','');resetFilters({renderNow:false});$('filter-mode').value='all';profileDraft=null;profileBaseline=null;profileOwner=null;profilePending=false;profileClosing=null;if($('profile-discard-dialog').open)closeDialog($('profile-discard-dialog'),false);if($('profile-dialog').open)closeDialog($('profile-dialog'),false);archiveRevision++;archiveCache.clear();archiveFlights.clear();clearToast();editorBaseline=null;editorOwner=null;editorRoute='';editorLeave=null;if($('unsaved-dialog').open)closeDialog($('unsaved-dialog'),false);inventoryReturn=null;itemMutations.clear();state.savePending=null;datePicker?.close(false);releasePhotoPicker();stopVoice('');thumbnails.reset();$('home-voice-text').value='';$('home-voice-composer').hidden=true;renderHomeVoiceDisclosure();$('upcoming-list').replaceChildren();barcodeScanner.stop();entryVersion++;state.entryPending=false;hideWelcome();clearReview();state.draft=null;state.editorIdentity=null;clearBarcodeLookup();cancelIdentify(false);clearTimeout(searchTimer);state.settingsDirty=false;state.emailDirty=false;state.serverDirty=false;state.settings={enabled:false,time:'09:00',daysBefore:3};$('email-input').value='';$('email-code').value='';$('verify-form').hidden=true;for(const id of ['email-feedback','reminder-feedback','server-feedback'])text(id,'');state.settingsVersion++;state.freshItemId=null;state.editorVersion++;state.photoVersion++;state.photoPending=false;state.identifyPending=null;detailVersion++;inventoryVersion++;state.photos=[];state.editId=null;for(const id of ['detail-dialog','editor-dialog'])if($(id).open)closeDialog($(id));$('food-form').reset();invalidateChecks();setPreview(null);$('detail-body').replaceChildren();$('inventory').replaceChildren();for(const scope of new Set([...photoScopes.keys(),...photoReadScopes.keys()]))revokePhotos(scope);}
 async function prepareSessionChange(operation){
   const cleanup=await deviceBridge.clearNativeNotifications();
   if(!operation.current())return false;
@@ -1208,7 +1297,7 @@ function handleNativeBack(){
  if($('profile-dialog').open){closeProfile();return true;}
  if($('date-dialog').open){datePicker?.close();return true;}
  if($('voice-panel').open){stopVoice();return true;}
- for(const id of ['unsaved-dialog','search-voice-dialog','confirm-dialog'])if($(id).open){closeDialog($(id));return true;}
+ for(const id of ['source-dialog','report-dialog','unsaved-dialog','search-voice-dialog','confirm-dialog'])if($(id).open){closeDialog($(id));return true;}
  if(editorActive()){requestCloseDialog($('editor-dialog'));return true;}
  if($('detail-dialog').open){closeDialog($('detail-dialog'));return true;}
  if(!state.welcome&&state.page!=='inventory'){showPage('inventory');return true;}
@@ -1220,12 +1309,16 @@ async function boot(){
   $('refresh').disabled=true;
   if(localStorage.getItem('shiji.largeText')==='true')document.documentElement.classList.add('large-text');renderLarge();
   try{
-    await deviceBridge.initNative({onResume:()=>attempt(refresh),onBack:handleNativeBack});
+    await deviceBridge.initNative({onInventoryNotice:()=>{
+      if(state.loading||!api.token){writeRoute('#attention',true);return}
+      if(editorActive()||document.querySelectorAll('dialog[open]').length){announce('日期提醒已到，请在库存中查看需关注的食品。');return}
+      writeRoute('#attention',true);void applyRoute();
+    },onResume:()=>attempt(refresh),onBack:handleNativeBack});
     if(deviceBridge.nativeStatus().isNative){
       const config=await deviceBridge.getNativeConfig()||{};const connection=(dependencies.nativeConnection??buildConfig.nativeConnection)(config,(dependencies.NATIVE_API_BASE??buildConfig.NATIVE_API_BASE),(dependencies.DEVELOPER_SERVER_CONFIG??buildConfig.DEVELOPER_SERVER_CONFIG));
       state.nativeEnabled=connection.notificationsEnabled;api=new (dependencies.ApiClient??HttpClient)({base:connection.base,token:connection.token});
       if(config.apiBase&&normalizeLegacyBase(config.apiBase)!==connection.base)await deviceBridge.clearNativeNotifications();
-      hideWelcome();showPage('inventory',{focus:false});render();renderSettings();
+      hideWelcome();showPage('inventory',{focus:false,route:window.location.hash!=='#attention'});render();renderSettings();
       if(api.token)await refresh();else await startGuest();
     }else{
       api=new (dependencies.ApiClient??HttpClient)({token:localStorage.getItem('shiji.session')||''});

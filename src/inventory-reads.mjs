@@ -1,4 +1,5 @@
 import {classifyBarcode} from '../shared/barcode.mjs';
+import {dateConflict,reminderDue} from '../shared/date-facts.mjs';
 import {stageFor} from './dates.mjs';
 
 const compareInventoryDates=(a,b)=>(a.expiryDate||'9999').localeCompare(b.expiryDate||'9999')
@@ -20,16 +21,18 @@ export function listItems(store,userId,today){
  }
 export function listArchive(store,userId,state,today){
   const key=state==='removed'?'removedAt':'consumedAt',stamp=value=>Number.isFinite(Date.parse(value))?Date.parse(value):0;
-  return list(store,userId,today,state==='removed'?"deleted=1":"deleted=0 AND json_extract(data,'$.consumedAt') IS NOT NULL")
+  return list(store,userId,today,state==='removed'?"deleted=1":"deleted=0 AND json_extract(data,'$.consumedAt') IS NOT NULL AND json_extract(data,'$.discardedAt') IS "+(state==='discarded'?'NOT NULL':'NULL'))
    .sort((a,b)=>stamp(b[key])-stamp(a[key])||stamp(b.createdAt)-stamp(a.createdAt)||a.id.localeCompare(b.id));
  }
 export function listReminderItems(store,userId,today,daysBefore){
-  return store.all(`SELECT json_extract(data,'$.name') AS name,json_extract(data,'$.expiryDate') AS expiryDate,
+  return store.all(`SELECT json_extract(data,'$.snoozeUntil') AS snoozeUntil,json_extract(data,'$.productionDate') AS productionDate,json_extract(data,'$.openedAt') AS openedAt,json_extract(data,'$.name') AS name,json_extract(data,'$.expiryDate') AS expiryDate,
     json_extract(data,'$.createdAt') AS createdAt FROM items WHERE userId=? AND deleted=0
     AND json_extract(data,'$.consumedAt') IS NULL AND json_extract(data,'$.expiryPending') IS NOT 1
-    AND json_extract(data,'$.expiryDate') IS NOT NULL`,userId)
-   .map(item=>({...item,...stageFor(item.expiryDate,today,daysBefore)}))
-   .filter(item=>item.daysLeft!==null&&item.daysLeft<=daysBefore).sort(compareInventoryDates);
+    AND json_extract(data,'$.expiryDate') IS NOT NULL AND COALESCE(json_extract(data,'$.snoozeUntil'),'')<=?`,userId,today)
+   .filter(item=>!dateConflict(item))
+   .map(({productionDate,openedAt,...item})=>({...item,...stageFor(item.expiryDate,today,daysBefore)}))
+   .filter(item=>reminderDue(item.daysLeft,daysBefore,item.snoozeUntil===today))
+   .map(({snoozeUntil,...item})=>item).sort(compareInventoryDates);
  }
 
 export function lookupBarcode(store,userId,barcode){
@@ -46,7 +49,9 @@ export function lookupBarcode(store,userId,barcode){
    const key=JSON.stringify([item.barcode,item.name,item.brand]);
    let group=groups.get(key);
    if(!group){group={barcode:item.barcode,name:item.name,brand:item.brand,category:item.category,unit:item.unit,activeCount:0,consumedCount:0,lastSeenAt:time(item)};groups.set(key,group);}
-   if(item.consumedAt)group.consumedCount++;else group.activeCount++;
+   if(item.discardedAt)group.discardedCount=(group.discardedCount??0)+1;
+   else if(item.consumedAt)group.consumedCount++;
+   else group.activeCount++;
   }
   return {mode,matches:[...groups.values()].slice(0,20),truncated:groups.size>20};
  }

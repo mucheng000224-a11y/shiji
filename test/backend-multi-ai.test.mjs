@@ -26,6 +26,9 @@ test('joint images use one request and deduplicate in-flight/completed image set
   const first=ai.identify(['image-a','image-b'],'one'),second=ai.identify(['image-b','image-a'],'one');release();
   const [a,b]=await Promise.all([first,second]);
   assert.equal(calls,1);assert.equal(reservations,1);assert.equal(a.draft.productionDate,'2026-10-06');assert.deepEqual(a.draft,b.draft);
+  assert.deepEqual(b.evidence.map(row=>row.production),['2026-10-06','20261006']);
+  const repeated=await ai.identify(['image-a','image-b','image-a'],'one');
+  assert.deepEqual(repeated.evidence.map(row=>row.production),['20261006','2026-10-06','20261006']);
   assert.equal(body.messages[1].content.filter(c=>c.type==='image_url').length,2);
   await ai.identify(['image-a','image-b'],'one');assert.equal(calls,1);
   await ai.identify(['image-a','image-b'],'two');assert.equal(calls,2,'cache is private to the user');

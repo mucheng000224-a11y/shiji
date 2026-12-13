@@ -42,6 +42,21 @@ export function resolveExpiryFacts({expiryDate, productionDate, shelfLife, expir
   return computed ? {expiryDate: computed.date, expirySource: 'computed'} : {expiryDate: null, expirySource: null};
 }
 
+export function dateConflict({productionDate,expiryDate,openedAt}) {
+  if(validDate(productionDate)&&validDate(expiryDate)&&productionDate>expiryDate)
+    return '到期日期早于生产日期，请对照包装修改或清空错误日期。';
+  if(validDate(productionDate)&&validDate(openedAt)&&productionDate>openedAt)
+    return '开封日期早于生产日期，请核对这两个日期。';
+  return '';
+}
+
+// Keep the shelf visible every day but taper repeated email and Android notices.
+// A snoozed record gets its first reminder on the chosen date if already due.
+export function reminderDue(daysLeft,daysBefore,resuming=false) {
+  return Number.isInteger(daysLeft) && daysLeft<=daysBefore &&
+    (daysLeft>=-3 || daysLeft%7===0 || resuming);
+}
+
 export function stageFor(expiryDate, today = shanghaiToday(), daysBefore = 3) {
   if (!validDate(expiryDate)) return {status: 'unknown', daysLeft: null};
   const daysLeft = Math.round((Date.parse(expiryDate) - Date.parse(today)) / DAY);
