@@ -1,0 +1,13 @@
+{
+  "name": "shiji-blackbox-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test --config=playwright.config.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "typescript": "5.9.3",
+    "@types/node": "24.10.1"
+  }
+}

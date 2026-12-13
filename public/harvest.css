@@ -1,0 +1,295 @@
+/* 食记 · 生活版 */
+body.harvest {
+ --paper:#faf8f3; --ink:#202e24; --muted:#656b61; --leaf:#285943;
+ --leaf-dark:#1c4833; --line:#e3e3d9; --tint:#e6efdf;
+ --serif:"Songti SC","STSong","SimSun",serif;
+ background:var(--paper);color:var(--ink);font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif;
+}
+.harvest .app-shell .sidebar {background:var(--paper);border-color:var(--line)}
+.harvest .app-shell .brand {font: bold 1.75rem/1.2 var(--serif);letter-spacing:.08em;color:#1e3522;gap:7px}
+.harvest .app-shell .brand .brand-mark {background:none;color:#425f2d;box-shadow:none;width:32px;height:36px}
+.harvest .app-shell .brand .brand-mark svg {width:100%;height:100%;color:inherit}
+.harvest .app-shell .brand .mobile-brand {display:none}
+.harvest .app-shell .brand small {letter-spacing:0;font:400 .875rem/1.5 system-ui}
+.harvest .app-shell .side-bottom button {color:var(--leaf-dark);font-weight:550}
+.harvest :is(.app-shell,dialog,.welcome-view) .primary,.harvest #save-food {background:var(--leaf);border:1px solid transparent;color:white;box-shadow:none;border-radius:14px}
+.harvest button:focus-visible,.harvest input:focus-visible {outline:2px solid var(--leaf);outline-offset:2px}
+.harvest .side-nav .nav-item.active {color:var(--leaf)}
+.harvest .side-nav .nav-item.active {background:var(--tint)}
+.harvest #inventory-view .inventory-section {background:none;box-shadow:none}
+.harvest #inventory-view .pantry-intro {position:relative;margin:0 0 10px}
+.harvest .shelf-story {padding:7px min(32%,140px) 0 2px}
+.harvest .shelf-story::after,.harvest .produce {
+ background:url("./assets/produce.webp") 0 0 / 400% 400% no-repeat;display:block;
+ aspect-ratio:1;pointer-events:none
+}
+.harvest .shelf-story::after {content:"";position:absolute;right:0;bottom:2px;width:min(35%,132px);height:auto}
+.harvest #story-filter {background:transparent;padding:0;min-height:44px;display:flex;align-items:baseline;gap:9px;margin:0;color:var(--ink);font-size:1.45rem;font-weight:700}
+.harvest #story-number {font:700 2.7rem/1 Georgia,serif;color:var(--leaf)}
+.harvest .attention #story-number {color:#b13a1d}
+.harvest #story-note {margin:6px 0 0;color:var(--muted);font-size:.875rem;line-height:1.55;max-width:100%;overflow-wrap:anywhere}
+.harvest #inventory-view .shelf-tools {justify-content:start;flex-wrap:wrap;gap:0 14px;position:relative;width:68%}
+.harvest #inventory-view .shelf-tools button {padding:0 2px;font-weight:500;font-size:.875rem}
+.harvest #inventory-view .shelf-tools button[aria-expanded=true] {color:#8c410e}
+.harvest #inventory-view .inventory-heading {gap:10px}
+.harvest .inventory-heading .search {border:1px solid #dedfd4;background:#fff;border-radius:16px;box-shadow:0 2px 4px #53452704}
+.harvest #open-filters {background:var(--tint);border-radius:15px;font-weight:600}
+.harvest #shelf-tabs .date-tabs {border-color:var(--line)}
+.harvest #shelf-tabs .date-tabs .filter-tab {font-size:.9375rem;font-weight:500;min-height:48px;color:var(--muted)}
+.harvest #shelf-tabs .date-tabs .filter-tab.selected {color:var(--leaf-dark);font-weight:700;border-color:var(--leaf)}
+.harvest #inventory-view #inventory {border:0;background:none;border-radius:0}
+.harvest #inventory .food-row {grid-template-columns:78px minmax(0,1fr) 146px 204px;gap:0 14px;padding:10px 0;border-color:var(--line)}
+.harvest #inventory .food-row .food-drawing {width:76px;height:76px;grid-area:1/1;align-self:center}
+.harvest .produce {width:100%;flex:none}
+.harvest :is(#inventory,#detail-body,#upcoming-list) .food-drawing:has(.produce,.food-thumb) {background:transparent;overflow:hidden;border-radius:0;padding:0}
+.harvest #inventory .food-drawing img.food-thumb {width:90%;height:90%;object-fit:cover;border-radius:16px}
+.harvest #inventory .food-main {grid-area:1/2;padding:0}
+.harvest #inventory .food-name {color:var(--ink);font-weight:650;font-size:1.125rem;line-height:1.4}
+.harvest #inventory .food-meta {color:var(--muted);margin-top:4px}
+.harvest #inventory .food-row .food-date {grid-area:1/3;align-self:center;display:flex;justify-content:end;text-align:right;color:var(--leaf);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.harvest #inventory .food-date.due-expired,.harvest #detail-body .due-expired {color:#ae331d}
+.harvest #inventory .food-date:is(.due-today,.due-soon),.harvest #detail-body :is(.due-soon,.due-today) {color:#a04b0d}
+.harvest #inventory .food-date.due-unknown {color:#656b61}
+.harvest #inventory .food-date .date-status {width:100%;font-size:1rem;font-weight:600}
+.harvest #inventory .food-date :is(time,small,.date-pending) {color:var(--muted);font-size:.875rem}
+.harvest #inventory .food-date small {font-size:.8125rem}
+.harvest #inventory .food-row::after {display:none}
+.harvest #inventory .food-row .row-actions {grid-area:1/4;gap:2px 4px;max-width:none;justify-content:flex-end}
+.harvest #inventory .row-actions .row-action {min-height:44px;font-size:.875rem;padding:5px 8px;color:var(--leaf);font-weight:500;border-radius:12px}
+.harvest #inventory .row-actions .fix-date {background:var(--tint);font-weight:650}
+.harvest #inventory .row-action:hover {background:var(--tint)}
+.harvest #inventory .pending-heading {color:var(--muted);background:#f1eee5;border-radius:8px;padding:7px 12px}
+.harvest #inventory .food-row:is(:first-child,:last-child) {border-radius:0}
+.harvest #inventory .food-row:is(:focus-within,.new-entry) {background:#edf1e6}
+.harvest #inventory .food-row:has(.food-name:active) {background:#ecede3}
+.harvest .inventory-footnote {color:var(--muted)}
+.harvest #inventory .empty-state {background:transparent}
+.harvest .app-shell .guest-notice {border:0;border-radius:16px;background:#f1efe6}
+@media(min-width:901px){
+ .harvest #inventory-view .pantry-intro {background:linear-gradient(105deg,#eeeede,#f6f1e6);padding:12px 24px 4px;border-radius:22px;margin-bottom:18px}
+ .harvest .shelf-story::after {width:146px;right:5%;bottom:4px}
+ .harvest #inventory-view .pantry-intro:has(.shelf-story[hidden]) {padding:0;background:none}
+ .harvest .app-shell #page-title {font-size:1.65rem}
+}
+@media(max-width:1110px){
+ .harvest #inventory .food-row {grid-template-columns:70px minmax(0,1fr) minmax(110px,auto);padding:8px 0 0;gap:0 10px}
+ .harvest #inventory .food-row .food-drawing {width:70px;height:70px;grid-row:1/3}
+ .harvest #inventory .food-row .row-actions {grid-area:2/2/3/4}
+ .harvest #inventory .food-date .date-source {display:none}
+ .harvest #inventory .food-row .food-date {max-width:132px}
+}
+@media(max-width:600px){
+ .harvest #inventory .food-row {grid-template-columns:clamp(56px,19vw,82px) minmax(0,1fr) minmax(84px,auto);gap:0 8px;padding:10px 0 1px}
+ .harvest #inventory .food-row .food-drawing {width:100%;height:auto;aspect-ratio:1;grid-row:1/3;align-self:start}
+ .harvest #inventory .food-row .food-date {max-width:96px}
+ .harvest #inventory .food-date .date-status {font-size:.9375rem}
+ .harvest #inventory .food-name {font-size:1.06rem}
+ .harvest #inventory .food-row .row-actions {grid-column:1/-1;width:fit-content;justify-self:end}
+ .harvest #inventory .food-row:has(.fix-date) .row-actions {width:100%}
+ .harvest .app-shell .sidebar {padding-bottom:2px}
+ .harvest #inventory-view .pantry-intro {margin-bottom:4px}
+}
+@media(max-width:480px){
+ .large-text .harvest #inventory .food-row {grid-template-columns:52px minmax(0,1fr);gap:2px 10px}
+ .large-text .harvest #inventory .food-row .food-date {grid-area:2/2;justify-content:start;text-align:left;max-width:none}
+ .large-text .harvest #inventory .food-row .row-actions {grid-area:3/1/4/-1}
+ .large-text .harvest #inventory .food-date .date-status {width:auto}
+ .large-text .harvest #inventory-view .shelf-tools {width:100%}
+ .large-text .harvest .shelf-story::after {top:0;width:25%}
+ .large-text .harvest #shelf-tabs .date-tabs .filter-tab {font-size:.875rem;padding-inline:0}
+}
+@media(max-width:359px){
+ .harvest #inventory-view .shelf-tools {width:100%}
+ .harvest .shelf-story::after {top:0;width:25%}
+ .harvest #shelf-tabs .date-tabs .filter-tab {font-size:.875rem}
+}
+
+
+.harvest .produce[data-column="1"] {background-position-x:33.3333%}
+.harvest .produce[data-column="2"] {background-position-x:66.6667%}
+.harvest .produce[data-column="3"] {background-position-x:100%}
+.harvest .produce[data-row="1"] {background-position-y:33.3333%}
+.harvest .produce[data-row="2"] {background-position-y:66.6667%}
+.harvest .produce[data-row="3"] {background-position-y:100%}
+.harvest #inventory-view .shelf-tools {margin:0;padding:0}
+.harvest #inventory-view .pantry-intro {min-height:0}
+.harvest #story-filter .story-arrow {font-size:1.3rem;color:#7c856e}
+.harvest #story-filter:hover .story-arrow {color:var(--leaf-dark)}
+
+.harvest #detail-body .detail-cover {width:100%;height:100%;object-fit:cover;border-radius:16px}
+.harvest #editor-dialog .editor-body:has(>.photo-panel[open]) #editor-fields .entry-stock-row {grid-template-columns:minmax(148px,1.5fr) minmax(0,1fr)}
+.harvest #editor-dialog .editor-body:has(>.photo-panel[open]) #editor-fields .storage-choice {grid-column:1/-1}
+@media(max-width:900px){
+ .harvest #inventory-view .pantry-intro {padding:0 0 2px}
+ .harvest .shelf-story::after {bottom:4px}
+ .harvest #shelf-tabs {margin-top:2px}
+ .harvest .shelf-story #story-note {text-wrap:pretty}
+ .harvest #inventory-view .pantry-intro:has(.shelf-story[hidden]) {margin-bottom:0}
+}
+@media(min-height:700px){
+ html:not([data-keyboard=open]):not(.large-text) .harvest #editor-dialog .editor-footer {position:sticky;bottom:0;z-index:4}
+ .harvest #editor-dialog {scroll-padding-bottom:164px}
+}
+@media(max-width:480px){
+ .large-text .harvest #story-filter {font-size:1.18rem;flex-wrap:wrap;gap:5px}
+ .large-text .harvest #story-number {font-size:1.72rem}
+ .large-text .harvest #story-note {font-size:.85rem}
+}
+.harvest #inventory-view .inventory-heading {margin-top:0}
+.harvest .app-shell .brand .brand-mark svg path {fill:#436334;stroke:none}
+.harvest .app-shell .brand {white-space:nowrap}
+.harvest .workspace-view .workspace-header h1,.harvest .dialog-header h2 {letter-spacing:.02em;color:var(--ink)}
+.harvest :is(dialog,#account-view,#settings-view) :is(input:not([type=checkbox],[type=radio]),textarea,select) {border-color:#dcdfd5;background:white;border-radius:13px;color:var(--ink)}
+.harvest :is(dialog,.workspace-view) :is(.secondary,.date-trigger,.close-button) {color:var(--leaf-dark);border-color:#d5dccf}
+.harvest :is(.dialog-header,.dialog-footer,.editor-body,.routed-dialog,.shelf-panel,.editor-dialog form) {background:#fffefb;border-color:var(--line)}
+.harvest #editor-dialog .dialog-header,.harvest #detail-dialog .dialog-header {background:var(--paper);padding-block:12px}
+.harvest #editor-dialog :is(.field,.date-control) {min-width:0}
+.harvest #editor-dialog #editor-fields .entry-stock-row {grid-template-columns:minmax(152px,1.55fr) minmax(0,1fr) minmax(205px,2fr);gap:12px;align-items:start}
+.harvest #editor-fields :is(.stepper,.places) {display:flex;align-items:center;gap:0;border-radius:14px;min-height:46px;border:1px solid #dadfd4;background:#fff;color:var(--ink)}
+.harvest #editor-fields .stepper button {width:44px;flex:none;font-size:1.35rem;background:none;min-height:44px;padding:0;color:var(--leaf)}
+.harvest #editor-fields .stepper :disabled {opacity:.42}
+.harvest #editor-fields #stock-amount {appearance:textfield;flex:1;min-width:0;text-align:center;padding:0 1px;min-height:44px;border:0;border-radius:6px}
+.harvest #stock-amount::-webkit-inner-spin-button,.harvest #stock-amount::-webkit-outer-spin-button {-webkit-appearance:none;margin:0}
+.harvest #editor-fields .places {background:#eeefe7;border:0;padding:3px;gap:3px}
+.harvest #editor-fields .places button {flex:1;min-width:0;min-height:44px;padding:3px;color:var(--muted);font-size:1rem;font-weight:500;border-radius:11px}
+.harvest #editor-fields .places button[aria-pressed=true] {background:var(--leaf);color:white;font-weight:650}
+.harvest #stock-place {display:none}
+.harvest #editor-dialog #editor-extras details {border-color:var(--line)}
+.harvest #editor-dialog #editor-extras summary {color:var(--leaf);font-weight:550}
+.harvest #editor-dialog .editor-footer {background:#f8f7ef;border-top:1px solid var(--line)}
+.harvest #editor-dialog .editor-footer .confirm-check {font-size:.9375rem}
+.harvest #editor-dialog #photo-picker {position:relative;isolation:isolate;border:0;border-radius:18px;background:#f0f2e9;color:var(--leaf-dark);overflow:hidden}
+.harvest #photo-picker::after {content:"";position:absolute;inset:12px;pointer-events:none;background:linear-gradient(var(--leaf),var(--leaf)) left top/22px 2px,linear-gradient(var(--leaf),var(--leaf)) left top/2px 22px,linear-gradient(var(--leaf),var(--leaf)) right top/22px 2px,linear-gradient(var(--leaf),var(--leaf)) right top/2px 22px,linear-gradient(var(--leaf),var(--leaf)) left bottom/22px 2px,linear-gradient(var(--leaf),var(--leaf)) left bottom/2px 22px,linear-gradient(var(--leaf),var(--leaf)) right bottom/22px 2px,linear-gradient(var(--leaf),var(--leaf)) right bottom/2px 22px;background-repeat:no-repeat;opacity:.65}
+.harvest #detail-body .detail-hero {display:flex;gap:18px;align-items:center;background:linear-gradient(105deg,#f1eddf,#f7f5ed);border-radius:20px;padding:20px 14px;margin-bottom:16px}
+.harvest #detail-body .detail-hero .food-drawing {width:clamp(72px,24vw,118px);height:auto;aspect-ratio:1;flex:none}
+.harvest #detail-body .detail-due {font-size:1.35rem;font-weight:700;line-height:1.35}
+.harvest #detail-body .detail-list :is(dt,dd) {border-color:var(--line);padding-block:13px}
+.harvest #detail-body .detail-list dt {color:var(--muted)}
+.harvest #detail-body .detail-list dd {font-weight:550}
+.harvest :is(.account-grid,.reminders-grid) .settings-section {background:#fffefb;border-color:var(--line);border-radius:20px;box-shadow:0 3px 14px #3d321104;padding:20px}
+.harvest #account-view .profile-card {background:linear-gradient(120deg,#e5ebd9,#f6f2e5)}
+.harvest #settings-view #delivery-summary {background:#ecefe2;color:#314a38;border:0;border-radius:14px;padding:14px 16px;display:block;line-height:1.6}
+.harvest #settings-view #reminder-rule-summary {background:none;color:var(--leaf);font-weight:550;border:0;margin:6px 0 18px;padding:0}
+.harvest #settings-view .reminder-schedule-section form {border-color:var(--line)}
+.harvest #inventory-view .shelf-panel {background:#fffefa}
+.harvest .shelf-panel::backdrop,.harvest dialog::backdrop {background:#17291f59;backdrop-filter:blur(3px)}
+@media(max-width:800px){
+ .harvest #editor-dialog #editor-fields .entry-stock-row {grid-template-columns:minmax(152px,1.6fr) minmax(0,1fr)}
+ .harvest #editor-dialog #editor-fields .storage-choice {grid-column:1/-1}
+}
+.large-text .harvest #editor-dialog #editor-fields .entry-stock-row {grid-template-columns:minmax(150px,1.6fr) minmax(0,1fr)}
+.large-text .harvest #editor-dialog #editor-fields .storage-choice {grid-column:1/-1}
+@media(prefers-reduced-motion:no-preference){
+ .harvest button {transition:background-color .15s,color .15s,box-shadow .15s}
+ .harvest .shelf-panel[open],.harvest .workspace-view:not([hidden]),.harvest .new-entry {animation:harvest-in .18s ease-out}
+ .harvest .food-thumb {animation:harvest-in .16s ease-out}
+ @keyframes harvest-in {from{opacity:.55;translate:0 5px}to{opacity:1;translate:0 0}}
+}
+
+/* Mobile dock. All five labels share a baseline, including the raised camera. */
+@media(max-width:900px){
+ .harvest .mobile-nav {
+   --dock-green:#24563e;
+   background:#fffefa;
+   border-top:1px solid #e6e5db;
+   border-radius:22px 22px 0 0;
+   padding:4px max(6px,var(--app-inset-right)) calc(6px + var(--app-inset-bottom)) max(6px,var(--app-inset-left));
+   box-shadow:0 -6px 22px #49381509;
+ }
+ .harvest .mobile-nav > button,.harvest .mobile-nav #mobile-add {
+   display:grid;grid-template-rows:34px auto;justify-items:center;align-content:center;
+   min-height:62px;gap:3px;padding:2px 0;border:0;background:none;
+   color:#606d62;font-size:.8125rem;line-height:1.35;font-weight:500;
+   touch-action:manipulation;letter-spacing:.03em;
+ }
+ .harvest .mobile-nav .dock-icon {
+   display:grid;place-items:center;height:34px;width:50px;border-radius:18px;
+ }
+ .harvest .mobile-nav .dock-icon svg {
+   width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.95;
+   stroke-linejoin:round;stroke-linecap:round;
+ }
+ .harvest .dock-leaf {stroke:none;fill:currentColor}
+ .harvest .dock-tint {fill:#ebefe5}
+ .harvest .mobile-nav > button.active {background:none;color:var(--dock-green);font-weight:700}
+ .harvest .mobile-nav .active .dock-icon {background:#e4efdd}
+ .harvest .active .dock-solid {fill:currentColor}
+ .harvest .active .dock-cut {stroke:#fffefa}
+ .harvest .active .dock-leaf {fill:#628545}
+ .harvest .mobile-nav #mobile-add {color:var(--dock-green);font-weight:650}
+ .harvest #mobile-add .camera-orb {
+   display:grid;place-items:center;width:50px;height:50px;
+   align-self:end;margin:0;border-radius:50%;color:#fffef8;
+   background:linear-gradient(145deg,#427759,#1f5039 78%);
+   box-shadow:inset 0 1px 1px #ffffff40,0 0 0 4px #fffefa,0 4px 13px #24463424;
+ }
+ .harvest #mobile-add .camera-orb svg {width:30px;height:30px}
+ .harvest .mobile-nav > button:focus-visible {outline:2px solid var(--dock-green);outline-offset:-2px}
+ .large-text .harvest .mobile-nav > button,.large-text .harvest .mobile-nav #mobile-add {min-height:72px;font-size:.875rem}
+}
+@media(max-width:900px) and (prefers-reduced-motion:no-preference){
+ .harvest .mobile-nav :is(.camera-orb,.dock-icon) {transition:transform .16s ease,background-color .18s ease}
+ .harvest .mobile-nav button:active :is(.camera-orb,.dock-icon) {transform:scale(.93)}
+}
+@media(max-width:900px) and (forced-colors:active){
+ .harvest .mobile-nav .active .dock-icon,.harvest #mobile-add .camera-orb {outline:2px solid Highlight}
+}
+
+/* 0.2.2 · 库存与日常操作 */
+body.harvest{--leaf:#24563e;--leaf-dark:#183d2d;--muted:#59665c;--surface:#fffefa;--radius:14px}
+.harvest #inventory-view.empty-shelf :is(.inventory-heading,#inventory-scope-note),
+.harvest #inventory-view.empty-results :is(#inventory-scope-note,#shelf-tabs){display:none}
+.harvest #finish-search{background:var(--tint);color:var(--leaf);min-height:48px;border-radius:var(--radius);padding:0 10px;white-space:nowrap}
+.harvest .inventory-heading:has(#finish-search:not([hidden])) #open-filters{display:none}
+.harvest #inventory .row-actions .consume-button{position:relative;isolation:isolate;padding-inline:12px;font-weight:600}
+.harvest .consume-button::before{content:"";position:absolute;inset:5px 0;border-radius:11px;background:var(--tint);z-index:-1}
+.harvest #inventory .food-date:not(.due-expired,.due-soon,.due-today){color:var(--muted)}
+.harvest #inventory .food-date:not(.due-expired,.due-soon,.due-today) .date-status{font-weight:500}
+.harvest #inventory .food-date.due-expired{color:#ab351f}
+.harvest #inventory .food-date:is(.due-soon,.due-today){color:#93470f}
+.harvest .portion-controls{display:grid;gap:14px;padding:4px 20px 16px}
+.harvest .portion-controls input{display:block;width:100%;min-height:48px;margin-top:6px;font-size:1.1rem}
+.harvest .portion-controls button{min-height:48px}
+.harvest #confirm-dialog:has(.portion-controls) #confirm-yes,
+.harvest #save-reminders.rules-only{background:var(--tint);color:var(--leaf-dark)}
+.harvest #editor-dialog :is(input:not([type=checkbox]),select){border-radius:12px}
+.harvest #editor-dialog #date-preview{padding:8px 12px;border-radius:10px;color:var(--leaf-dark)}
+.harvest #editor-dialog #save-food:disabled{background:#dfe6dc;color:#526352;opacity:1}
+.harvest #editor-dialog #save-food:not(:disabled){box-shadow:0 4px 12px #24563e18}
+.harvest .attention #story-number{color:var(--leaf)}
+.harvest #story-filter{color:var(--leaf-dark);font-size:1.32rem;min-height:44px;gap:6px}
+.harvest #story-number{font-size:2.15rem}
+.harvest #story-note{margin:0;line-height:1.45}
+.harvest #inventory-view .pantry-intro:has(.shelf-story:not([hidden])){
+ background:linear-gradient(108deg,#e8eedc,#f7f0df);border-radius:20px;
+}
+@media(max-width:900px){
+ .harvest #inventory-view .pantry-intro:has(.shelf-story:not([hidden])){padding:0 12px;margin-bottom:6px}
+ .harvest .shelf-story{padding:0 25% 0 0}
+ .harvest .shelf-story::after{width:min(29%,108px);right:7px;bottom:6px}
+ .harvest #inventory-view .shelf-tools{width:76%}
+ .harvest #inventory .food-row{padding:8px 0 1px}
+ .harvest #inventory .food-row .food-drawing{max-width:64px}
+ .harvest #inventory .food-meta{font-size:.875rem}
+}
+@media(max-width:380px){
+ .harvest #story-filter{font-size:1.16rem}
+ .harvest #story-number{font-size:2rem}
+ .harvest #story-note{font-size:.8125rem}
+ .harvest #inventory-view .shelf-tools{gap:0 8px}
+ .harvest #inventory .food-row .row-actions{flex-wrap:wrap}
+}
+@media(max-width:520px){
+ .large-text .harvest .shelf-story::after{display:none}
+ .large-text .harvest .shelf-story{padding-right:0}
+ .large-text .harvest #inventory-view .shelf-tools{width:100%}
+ .large-text .harvest #story-note{font-size:.875rem}
+}
+
+.harvest #confirm-dialog .dialog-header{justify-content:space-between}
+.harvest #confirm-dialog .dialog-header h2{flex:1}
+@media(max-width:900px){
+ .harvest #shelf-tabs .date-tabs .filter-tab{min-height:44px}
+ .harvest #shelf-tabs{margin-top:0}
+ .harvest #inventory-view .inventory-heading .search input{min-height:46px;height:46px}
+}

@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createApp} from '../src/server.mjs';
+test('email ownership, expiring OTP, recovery and durable reminder deduplication',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'food-email-'));const sent=[];let now=new Date('2026-10-24T03:00Z');let app;
+ const mailer={configured:true,send:async m=>{sent.push(m);return {accepted:[m.to]};}};
+ const start=async()=>{app=createApp({dbPath:join(dir,'data.db'),mailer,now:()=>now});await new Promise(r=>app.listen(0,'127.0.0.1',r));};
+ const req=async(path,method='GET',body,token)=>{const r=await fetch(`http://127.0.0.1:${app.address().port}`+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:body?JSON.stringify(body):undefined});return {status:r.status,body:await r.json()};};
+ try {await start();let token=(await req('/api/session','POST')).body.token;
+  const email='student@example.com'; assert.equal((await req('/api/reminders','PATCH',{enabled:true},token)).status,400);
+  for(const invalid of ['foo,bar@example.com','foo;bar@example.com','Student <student@example.com>','<student@example.com>','foo@example.com\r\nBcc: other@example.com'])assert.equal((await req('/api/email/request','POST',{email:invalid},token)).status,400);
+  assert.equal(sent.length,0);
+  assert.deepEqual((await req('/api/email/request','POST',{email},token)).body,{ok:true});
+  let code=sent.at(-1).text.match(/\b\d{6}\b/)[0];
+  assert.equal((await req('/api/email/verify','POST',{email,code:'000000'===code?'111111':'000000'},token)).status,400);
+  const verified=await req('/api/email/verify','POST',{email,code},token); assert.equal(verified.body.user.emailVerified,true);token=verified.body.token||token;
+  await req('/api/items','POST',{name:'面包',expiryDate:'2026-10-26'},token);
+  assert.equal((await req('/api/reminders','PATCH',{enabled:true,time:'09:00',daysBefore:3},token)).status,200);
+  await app.runReminders();const count=sent.length;assert.equal(count,2);
+  await app.runReminders();assert.equal(sent.length,count);
+  await new Promise(r=>app.close(r));await start();await app.runReminders();assert.equal(sent.length,count);
+  const guest=(await req('/api/session','POST')).body.token;await req('/api/items','POST',{name:'米饭'},guest);
+  await req('/api/email/request','POST',{email},guest);code=sent.at(-1).text.match(/\b\d{6}\b/)[0];
+  const pending=await req('/api/email/verify','POST',{email,code},guest);assert.equal(pending.body.requiresMergeConfirmation,true);assert.equal((await req('/api/items','GET',null,guest)).body.items.length,1);const recovered=await req('/api/email/confirm-merge','POST',{mergeToken:pending.body.mergeToken},guest);assert.equal(recovered.body.user.email,email);
+  const recoveredToken=recovered.body.token||guest;assert.equal((await req('/api/items','GET',null,recoveredToken)).body.items.length,2);
+  assert.equal((await req('/api/items','GET',null,guest)).status,401);
+  const guest2=(await req('/api/session','POST')).body.token;await req('/api/email/request','POST',{email:'other@example.com'},guest2);code=sent.at(-1).text.match(/\b\d{6}\b/)[0];
+  now=new Date(+now+11*60000);assert.equal((await req('/api/email/verify','POST',{email:'other@example.com',code},guest2)).status,400);
+ }finally{if(app?.listening)await new Promise(r=>app.close(r));await rm(dir,{recursive:true,force:true});}
+});

@@ -1,0 +1,20 @@
+name: shiji-food
+services:
+  food-assistant:
+    build: .
+    ports:
+      - "127.0.0.1:3417:3417"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3417
+      DATA_DIR: /app/data
+      TZ: Asia/Shanghai
+    volumes:
+      - food_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  food_data:

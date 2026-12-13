@@ -1,0 +1,113 @@
+/* Date band and month picker use the same seven-column order. */
+.harvest #inventory-view .pantry-intro:has(#expiry-strip:not([hidden])) {
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);
+  align-items:center;gap:24px;background:#194d39;color:#fffefa;
+  padding:10px 22px 12px;border-radius:20px;
+}
+.harvest .shelf-lead {position:relative;min-width:0}
+.harvest #expiry-strip {min-width:0}
+.harvest #inventory-view .pantry-intro:has(#expiry-strip:not([hidden])) .shelf-tools {
+  width:100%;gap:0 16px;
+}
+.harvest .pantry-intro:has(#expiry-strip:not([hidden])) :is(#story-filter,#story-title,#open-overview,#toggle-home-voice,#story-filter .story-arrow) {color:#fffefa}
+.harvest .pantry-intro:has(#expiry-strip:not([hidden])) #story-note {color:#dcebdc}
+.harvest .pantry-intro:has(#expiry-strip:not([hidden])) #story-number {color:#f8d38f;font:700 2rem/1 system-ui}
+.harvest .pantry-intro:has(#expiry-strip:not([hidden])) button:focus-visible {outline:2px solid #ffd692;outline-offset:-2px}
+.harvest .pantry-intro .shelf-story::after {right:0;bottom:0;width:min(32%,118px)}
+.harvest #open-calendar {
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  min-height:44px;padding:0 6px;font-size:.9375rem;font-weight:600;
+  border:0;background:none;color:#fffefa;
+}
+.harvest #open-calendar svg {width:18px;height:18px}
+.harvest #open-calendar span {font-size:1.18em}
+.harvest :is(#expiry-week,#expiry-weekdays,#expiry-grid) {
+  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center;
+}
+.harvest .expiry-day {
+  display:flex;flex-direction:column;min-width:0;align-items:center;justify-content:center;
+  border:0;gap:3px;line-height:1.25;font-size:.875rem;font-weight:500;
+  font-variant-numeric:tabular-nums;padding:5px 0;border-radius:12px;
+  min-height:50px;background:#e2efdf;color:var(--leaf-dark);opacity:1;
+}
+.harvest .expiry-day strong {font-size:1.0625rem;min-height:1.25em}
+.harvest #expiry-week .expiry-day {background:#fffefa;color:var(--leaf-dark)}
+.harvest #expiry-week .expiry-day:disabled {background:#ffffff0d;color:#d0e1d4;opacity:1}
+.harvest #expiry-week .expiry-day[aria-current=date]:enabled {background:#fae1aa;color:#52310a}
+.harvest #expiry-week .expiry-day[aria-pressed=true]:enabled {outline:2px solid #fffefa;outline-offset:-2px;background:#327551;color:white}
+.harvest #expiry-week .expiry-day:enabled:is(:focus-visible,:hover) {box-shadow:inset 0 0 0 3px #f1ad47}
+.harvest #expiry-calendar .month-nav,.harvest #expiry-calendar .month-tools {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+}
+.harvest #expiry-calendar .month-nav button {background:var(--tint);color:var(--leaf-dark);min-width:44px;min-height:44px;font-size:1.6rem;line-height:1;border-radius:50%;padding:0}
+.harvest #expiry-month {font-size:1.125rem}
+.harvest #expiry-weekdays {margin:15px 0 8px;font-size:.875rem;color:var(--muted)}
+.harvest #expiry-grid .expiry-day {font-size:1rem;font-weight:600}
+.harvest #expiry-grid .expiry-day strong {font-size:.8125rem;font-weight:550}
+.harvest #expiry-grid .expiry-day:disabled {justify-content:center}
+.harvest #expiry-grid .expiry-day strong:empty {display:none}
+.harvest #expiry-grid .expiry-day:disabled {color:var(--muted);background:none;font-weight:400;opacity:1}
+.harvest #expiry-grid .expiry-day[aria-current=date] {box-shadow:inset 0 0 0 2px #ba6829}
+.harvest #expiry-grid .expiry-day:enabled:is(:hover,[aria-pressed=true]) {background:var(--leaf);color:white}
+.harvest #expiry-summary {margin:14px 0 0;font-size:.875rem;line-height:1.55}
+.harvest #expiry-calendar .month-tools {margin-top:10px;flex-wrap:wrap}
+.harvest #expiry-calendar .month-tools :is(select,button) {min-height:44px;padding:6px 10px;font-size:.9375rem}
+.harvest #expiry-jump {width:auto;max-width:100%;min-width:0;background:#fffefa}
+.harvest #expiry-calendar .month-tools:last-child button {flex:1}
+.harvest #detail-body .detail-shortcuts {display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.harvest #detail-body .detail-shortcuts button {min-height:44px;flex:1;padding:6px 10px}
+.harvest #inventory .food-date.due-today .date-status {color:#974300;font-weight:750}
+@media(max-width:900px) and (min-width:701px) {
+  .harvest #inventory-view .pantry-intro:has(#expiry-strip:not([hidden])) {gap:12px;padding-inline:14px}
+}
+@media(min-width:901px) and (max-width:1099px) {
+  .harvest #inventory-view .pantry-intro:has(#expiry-strip:not([hidden])) {gap:12px;padding-inline:12px;grid-template-columns: minmax(0,1fr) minmax(0,1.3fr)}
+  .harvest .pantry-intro .shelf-story::after {display:none}
+  .harvest .pantry-intro .shelf-story {padding-right:0}
+  .harvest #expiry-week .expiry-day {font-size:.8rem}
+}
+@media(max-width:700px) {
+  .harvest #inventory-view .pantry-intro:has(#expiry-strip:not([hidden])) {
+    grid-template-columns:auto 1fr;gap:0;padding:4px 10px 9px;margin-bottom:8px;
+  }
+  .harvest .pantry-intro:has(#expiry-strip:not([hidden])) :is(.shelf-lead,#expiry-strip) {display:contents}
+  .harvest .pantry-intro:has(#expiry-strip:not([hidden])) .shelf-story {grid-column:1/-1;position:relative;padding:0 72px 0 5px}
+  .harvest .pantry-intro .shelf-story::after {top:-1px;right:2px;width:73px}
+  .harvest #inventory-view .pantry-intro:has(#expiry-strip:not([hidden])) .shelf-tools {grid-column:2;grid-row:2;justify-content:flex-end;gap:0 12px}
+  .harvest #open-calendar {grid-column:1;grid-row:2;padding-inline:4px;font-size:.875rem}
+  .harvest #expiry-week {grid-column:1/-1}
+  .harvest #expiry-week .expiry-day {min-height:46px;padding:4px 0;font-size:.8125rem;gap:1px;border-radius:10px}
+  .harvest #expiry-week .expiry-day strong {font-size:1rem}
+  .harvest .shelf-story #story-filter {min-height:38px;font-size:1.15rem;align-items:center}
+  .harvest #inventory .food-row {padding-top:5px}
+  .harvest #inventory .food-row .food-meta {gap:2px 4px;line-height:1.35;margin-top:2px}
+  .harvest #inventory .food-meta .opened-tag {padding:0 4px;font-size:.8125rem}
+  .harvest #inventory .food-date time {margin-top:1px}
+  .harvest #inventory .food-row .food-drawing {max-width:60px}
+  html:not(.large-text) .harvest #inventory .food-row {grid-template-columns:clamp(48px,16vw,60px) minmax(0,1fr) minmax(76px,auto);gap:0 6px}
+}
+@media(max-width:380px) {
+  .harvest :is(#expiry-week,#expiry-weekdays,#expiry-grid) {gap:2px}
+  .harvest #inventory-view .pantry-intro:has(#expiry-strip:not([hidden])) .shelf-tools {gap:0 6px}
+  .harvest #inventory-view .shelf-tools :is(#open-overview,#toggle-home-voice) {gap:3px}
+  .harvest #open-calendar {gap:3px}
+  .harvest #open-calendar span,.harvest #open-overview span {display:none}
+  .harvest #expiry-calendar {padding-inline:10px}
+}
+@media(max-width:520px) {
+  .large-text .harvest .pantry-intro:has(#expiry-strip:not([hidden])) .shelf-story {padding-right:0}
+  .large-text .harvest .pantry-intro .shelf-story::after {display:none}
+  .large-text .harvest #expiry-week .expiry-day {font-size:.78rem}
+  .large-text .harvest #expiry-week .expiry-day strong {font-size:.875rem}
+  .large-text .harvest .app-shell .sidebar {flex-wrap:nowrap}
+  .large-text .harvest .sidebar .side-bottom {flex:0 0 auto;width:auto}
+}
+@media(max-width:380px) {
+  .large-text .harvest #open-calendar svg,.large-text .harvest #toggle-home-voice svg {display:none}
+  .large-text .harvest #expiry-week .expiry-day {font-size:.72rem}
+  .large-text .harvest #expiry-week .expiry-day strong {font-size:.8rem}
+}
+@media(forced-colors:active) {
+  .harvest .expiry-day:enabled {border:1px solid ButtonText}
+  .harvest .expiry-day[aria-pressed=true] {outline:2px solid Highlight}
+}

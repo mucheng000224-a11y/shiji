@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createApp} from '../src/server.mjs';
+import http from 'node:http';
+export const photo='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j2ioAAAAASUVORK5CYII=';
+test('HTTP ownership, lifecycle, validation, origins and restart persistence',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'food-api-')); let app;
+ try {
+  const start=async()=>{app=createApp({dbPath:join(dir,'data.db'),now:()=>new Date('2026-10-24T03:00Z')}); await new Promise(r=>app.listen(0,'127.0.0.1',r)); return `http://127.0.0.1:${app.address().port}`;};
+  let base=await start();
+  const req=async(path,method='GET',body,token,headers={})=>{const r=await fetch(base+path,{method,headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:`Bearer ${token}`} :{}),...headers},body:body?JSON.stringify(body):undefined});return {status:r.status,body:(r.headers.get('content-type')||'').includes('application/json')?await r.json():await r.arrayBuffer()};};
+  const a=(await req('/api/session','POST')).body.token,b=(await req('/api/session','POST')).body.token;
+  assert.notEqual(a,b); assert.equal((await req('/api/items')).status,401);
+  assert.equal((await req('/api/items','GET',null,a,{Origin:'https://evil.example'})).status,403);
+  const rebound=await new Promise((resolve,reject)=>{const r=http.get(base+'/api/health',{headers:{Host:'evil.example',Origin:'http://evil.example'}},response=>{response.resume();response.on('end',()=>resolve(response.statusCode));});r.on('error',reject);});
+  assert.equal(rebound,403);
+  assert.equal((await req('/api/items','POST',{name:'牛奶',expiryDate:'2026-02-31'},a)).status,400);
+  assert.equal((await req('/api/items','POST',{name:'牛奶',imageDataUrl:'data:image/svg+xml;base64,PHN2Zy8+'},a)).status,400);
+  const evidence={productionRaw:' 生产日期\n2026.10 ',shelfLifeRaw:'保质期见包装',quantityRaw:'净含量 200g',expiryRaw:' 到期见封口 '};
+  const saved=await req('/api/items','POST',{name:'牛奶',expiryDate:'2026-10-26',imageDataUrl:photo,...evidence},a); assert.equal(saved.status,201);const id=saved.body.item.id;
+  for(const [key,value] of Object.entries(evidence))assert.equal(saved.body.item[key],value);
+  assert.equal(saved.body.item.status,'soon'); assert.equal((await req('/api/items','GET',null,b)).body.items.length,0);
+  for(const [path,method,body] of [[`/api/items/${id}`,'PATCH',{name:'偷改'}],[`/api/items/${id}/photo`,'GET'],[`/api/items/${id}/consume`,'POST']]) assert.equal((await req(path,method,body,b)).status,404);
+  assert.equal(saved.body.item.hasPhoto,true);
+  const expectedPhoto=Buffer.from(photo.split(',')[1],'base64');
+  assert.deepEqual(Buffer.from((await req(`/api/items/${id}/photo`,'GET',null,a)).body),expectedPhoto);
+  const edited=await req(`/api/items/${id}`,'PATCH',{name:'牛奶（已核对）'},a);assert.equal(edited.body.item.hasPhoto,true);
+  assert.deepEqual(Buffer.from((await req(`/api/items/${id}/photo`,'GET',null,a)).body),expectedPhoto);
+  const opened=(await req(`/api/items/${id}/open`,'POST',{},a)).body.item.openedAt;
+  assert.equal((await req(`/api/items/${id}/open`,'POST',{openedAt:'2026-10-23'},a)).body.item.openedAt,opened);
+  await req(`/api/items/${id}/consume`,'POST',{},a);assert.equal((await req('/api/items','GET',null,a)).body.items.length,0);
+  await req(`/api/items/${id}/restore`,'POST',{},a);
+  assert.equal((await req('/api/identify','POST',{imageDataUrl:photo},a)).body.error.code,'AI_NOT_CONFIGURED');
+  assert.equal((await req('/api/reminders','PATCH',{enabled:true},a)).status,400);
+  await new Promise(r=>app.close(r));base=await start();
+  const persisted=(await req('/api/items','GET',null,a)).body.items[0];assert.equal(persisted.name,'牛奶（已核对）');assert.equal(persisted.hasPhoto,true);
+  for(const [key,value] of Object.entries(evidence))assert.equal(persisted[key],value);
+  assert.deepEqual(Buffer.from((await req(`/api/items/${id}/photo`,'GET',null,a)).body),expectedPhoto);
+  assert.equal((await req(`/api/items/${id}/photo`,'GET',null,b)).status,404);
+  await req('/api/session','DELETE',null,a); assert.equal((await req('/api/items','GET',null,a)).status,401);
+ } finally {if(app?.listening) await new Promise(r=>app.close(r));await rm(dir,{recursive:true,force:true});}
+});

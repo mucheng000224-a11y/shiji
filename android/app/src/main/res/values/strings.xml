@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">食记</string>
+    <string name="title_activity_main">食记</string>
+    <string name="package_name">cn.shiji.foodinventory</string>
+    <string name="custom_url_scheme">cn.shiji.foodinventory</string>
+</resources>

@@ -1,0 +1,36 @@
+# Dependencies and generated outputs
+node_modules/
+.gradle/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+dist/
+coverage/
+
+# Runtime data and private material
+work/
+.env
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+data/
+photos/
+uploads/
+logs/
+*.log
+*.pem
+*.key
+*.keystore
+*.jks
+keystore.properties
+*.apk
+*.aab
+
+# Project-local native development tools
+.tools/
+.superpowers/
