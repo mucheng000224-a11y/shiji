@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+lineage=${RENEWED_LINEAGE:-/etc/letsencrypt-shiji/live/shiji-ip}
+test "$lineage" = /etc/letsencrypt-shiji/live/shiji-ip
+openssl x509 -in "$lineage/fullchain.pem" -noout -checkip 175.178.219.223 >/dev/null
+openssl x509 -in "$lineage/fullchain.pem" -noout -checkend 86400 >/dev/null
+install -d -o root -g caddy -m 750 /etc/caddy/shiji-tls
+install -o root -g caddy -m 640 "$lineage/fullchain.pem" /etc/caddy/shiji-tls/fullchain.pem.next
+install -o root -g caddy -m 640 "$lineage/privkey.pem" /etc/caddy/shiji-tls/privkey.pem.next
+mv -f /etc/caddy/shiji-tls/fullchain.pem.next /etc/caddy/shiji-tls/fullchain.pem
+mv -f /etc/caddy/shiji-tls/privkey.pem.next /etc/caddy/shiji-tls/privkey.pem
+caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+systemctl reload caddy

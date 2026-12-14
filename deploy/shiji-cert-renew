@@ -1,0 +1,10 @@
+#!/bin/sh
+set -u
+renew_status=0
+/home/ubuntu/apps/shiji/.tools/certbot/bin/certbot renew \
+    --no-random-sleep-on-renew --cert-name shiji-ip --non-interactive \
+    --config-dir /etc/letsencrypt-shiji --work-dir /var/lib/letsencrypt-shiji \
+    --logs-dir /var/log/letsencrypt-shiji || renew_status=$?
+# Reconcile even when renewal is not due or the CA request failed.
+/usr/local/libexec/shiji-cert-deploy || exit 1
+exit "$renew_status"

@@ -209,7 +209,7 @@ test('editor and details retain raw label evidence as text',async()=>{
   for(const key of ['productionRaw','shelfLifeRaw','quantityRaw'])assert.equal(payload[key],item[key]);
 });
 
-async function confirmOnce(ui){const pending=Object.keys(ui.state.draft.fields).filter(key=>key!=='expirySource').map(key=>[key,ui.node(`field:${key}`).value]).filter(([key,value])=>String(value)!==String(ui.state.draft.fields[key].value??''));for(const [key,value] of pending){ui.node(`field:${key}`).value=value;await ui.node(`field:${key}`).dispatch('input');}ui.node('confirm-draft').checked=true;await ui.node('confirm-draft').dispatch('change');}
+async function confirmOnce(ui){const pending=Object.keys(ui.state.draft.fields).filter(key=>key!=='expirySource').map(key=>[key,ui.node(`field:${key}`).value]).filter(([key,value])=>String(value)!==String(ui.state.draft.fields[key].value??''));for(const [key,value] of pending){ui.node(`field:${key}`).value=value;await ui.node(`field:${key}`).dispatch('input');}if(!ui.node('review-check').hidden){ui.node('confirm-draft').checked=true;await ui.node('confirm-draft').dispatch('change');}}
 test('save acknowledgement appears before refresh and the next home photo entry is usable',async()=>{
  const ui=app(),inventory=deferred(),saved={id:'saved',name:'牛奶',quantity:1,unit:'瓶',status:'unknown'};ui.setClient({token:'t',request:async(path,options)=>options?.method==='POST'?{item:saved}:path==='/api/items'?inventory.promise:path==='/api/session'?{user:{id:'u'}}:{}});ui.state.user={id:'u'};await ui.openEditor();ui.node('field:name').value='牛奶';await confirmOnce(ui);const saving=ui.node('food-form').dispatch('submit');await settle();
  assert.equal(ui.node('editor-dialog').open,false);assert.equal(ui.state.items[0].id,'saved');assert.match(ui.node('toast-text').textContent,/已放/);assert.equal(ui.node('add-photo').disabled,false);await ui.node('add-photo').dispatch('click');assert.equal(ui.node('camera-input').clicks,1);assert.equal(ui.node('field:name').value,'');inventory.resolve({items:[saved]});await saving;
@@ -287,13 +287,28 @@ test('search waits 200ms, clear cancels it, and counts follow the location/searc
   assert.equal(ui.state.query,'牛奶');assert.equal(ui.node('count-all').textContent,1);assert.equal(ui.node('count-soon').textContent,1);assert.equal(ui.node('count-unknown').textContent,0);
   ui.node('search').value='面包';await ui.node('search').dispatch('input');await ui.node('search-clear').dispatch('click');assert.equal(ui.state.query,'');assert.equal([...ui.timers.values()].filter(t=>t.ms===200).length,0);
 });
-test('each input affecting the saved payload invalidates the single final confirmation',async()=>{
- const ui=app();ui.setClient({token:'current'});ui.state.user={id:'current'};await ui.openEditor();
+test('each change to a photo-entry payload invalidates its final confirmation',async()=>{
+ const ui=app();ui.setClient({token:'current'});ui.state.user={id:'current'};await ui.openEditor(null,true);
  const changes={name:'牛奶',brand:'品牌',category:'dairy',expiryDate:'2026-11-01',productionDate:'2026-10-01',shelfLifeValue:'30',shelfLifeUnit:'months',quantity:'2',unit:'盒',location:'fridge',openedAt:'2026-10-27',barcode:'00123456',expiryRaw:'到期见封口',productionRaw:'2026.10.01',shelfLifeRaw:'30天',quantityRaw:'2盒',storageHint:'冷藏',openedAdvice:'开封后尽快食用'};
  for(const [field,value] of Object.entries(changes)){await confirmOnce(ui);ui.node(`field:${field}`).value=value;await ui.node(`field:${field}`).dispatch('input');assert.equal(ui.node('confirm-draft').checked,false,field);assert.equal(ui.node('save-food').disabled,true,field);}
 });
-test('final confirmation is required even for a valid manually entered draft',async()=>{
- const ui=app();ui.setClient({token:'current',request:()=>assert.fail('unchecked draft must not save')});ui.state.user={id:'current'};await ui.openEditor();ui.node('field:name').value='待核对';await ui.node('field:name').dispatch('input');await ui.node('food-form').dispatch('submit');assert.match(ui.node('food-error').textContent,/勾选确认/);assert.equal(ui.node('save-food').disabled,true);
+test('a camera draft still requires review, even on direct form submit',async()=>{
+ const ui=app();ui.setClient({token:'current',request:()=>assert.fail('unchecked draft must not save')});
+ ui.state.user={id:'current'};await ui.openEditor(null,true);
+ ui.node('field:name').value='待核对';await ui.node('field:name').dispatch('input');
+ assert.equal(ui.node('review-check').hidden,false);assert.equal(ui.node('confirm-draft').required,true);
+ await ui.node('food-form').dispatch('submit');
+ assert.match(ui.node('food-error').textContent,/勾选确认/);assert.equal(ui.node('save-food').disabled,true);
+});
+test('manual submit cannot bypass validation or save stale controls',async()=>{
+ const ui=app();let writes=0;
+ ui.setClient({token:'t',request:async()=>{writes++;throw Error('unexpected request')}});
+ ui.state.user={id:'u'};await ui.openEditor();
+ ui.node('field:name').value='   ';await ui.node('field:name').dispatch('input');
+ await ui.node('food-form').dispatch('submit');assert.match(ui.node('food-error').textContent,/名称/);
+ ui.node('field:name').value='手动';await ui.node('field:name').dispatch('input');
+ ui.node('field:brand').value='没有同步';await ui.node('food-form').dispatch('submit');
+ assert.match(ui.node('food-error').textContent,/内容已修改/);assert.equal(writes,0);
 });
 test('cancel stops AI waiting and ignores late result without replacing the edited draft',async()=>{
   const ui=app(),pending=deferred();let signal;ui.setClient({token:'current',request:(path,options)=>{signal=options.signal;return pending.promise;}});ui.state.user={id:'current'};ui.state.capabilities.aiConfigured=true;await ui.openEditor();await attachPhoto(ui,'photo');
@@ -354,7 +369,7 @@ test('obsolete private thumbnail never enters the refreshed inventory',async()=>
  const ui=app(),photo=deferred();ui.setClient({token:'current',photo:()=>photo.promise});ui.state.loading=false;ui.state.items=[{id:'one',name:'食品',status:'unknown',hasPhoto:true}];ui.render();const oldDrawing=ui.node('inventory').children.find(n=>n.dataset.itemId==='one').children[0];ui.state.items=[];ui.render();photo.resolve(new Blob(['fake'],{type:'image/png'}));await settle();assert.equal(oldDrawing.children[0].className,undefined);
 });
 
-test('missing final confirmation focuses its checkbox instead of an already filled field',async()=>{const ui=app();ui.setClient({token:'current'});ui.state.user={id:'current'};await ui.openEditor();ui.node('field:name').value='名称已填';await ui.node('field:name').dispatch('input');let focused='';ui.node('confirm-draft').focus=()=>focused='confirm-draft';ui.node('field:name').focus=()=>focused='name';await ui.node('food-form').dispatch('submit');assert.equal(focused,'confirm-draft');});
+test('missing final confirmation focuses its checkbox instead of an already filled field',async()=>{const ui=app();ui.setClient({token:'current'});ui.state.user={id:'current'};await ui.openEditor(null,true);ui.node('field:name').value='名称已填';await ui.node('field:name').dispatch('input');let focused='';ui.node('confirm-draft').focus=()=>focused='confirm-draft';ui.node('field:name').focus=()=>focused='name';await ui.node('food-form').dispatch('submit');assert.equal(focused,'confirm-draft');});
 
 function detailAction(ui,label){
   const find=node=>node.textContent===label?node:node.children.map(find).find(Boolean);
@@ -745,8 +760,8 @@ test('AI merges latest untouched facts while user typing no longer cancels recog
 });
 
 function summaryText(ui,field){return ui.node('review-summary-list').children.find(row=>row.dataset.reviewField===field)?.children.map(child=>child.textContent||'').join(' ');}
-test('one final confirmation saves a manual draft with pending date and visible readiness',async()=>{
- const ui=app();let payload;ui.setClient({token:'t',request:async(path,options)=>{if(options?.method==='POST'){payload=options.body;return {item:{id:'saved'}};}return path==='/api/session'?{user:{id:'u'}}:{items:[]};}});ui.state.user={id:'u'};await ui.openEditor();assert.equal(ui.node('save-food').disabled,true);assert.match(ui.node('save-status').textContent,/名称/);ui.node('field:name').value='牛奶';await ui.node('field:name').dispatch('input');assert.match(summaryText(ui,'expiryDate'),/待确认/);assert.match(ui.node('save-status').textContent,/勾选确认/);await confirmOnce(ui);assert.equal(ui.node('save-food').disabled,false);assert.equal(ui.node('save-status').textContent,'可保存');await ui.node('food-form').dispatch('submit');assert.equal(payload.name,'牛奶');assert.equal(payload.expiryDate,null);assert.ok(!Object.hasOwn(payload,'fieldSources'));assert.ok(!Object.hasOwn(payload,'fields'));
+test('manual drafts save with a pending date without a confirmation snapshot',async()=>{
+ const ui=app();let payload;ui.setClient({token:'t',request:async(path,options)=>{if(options?.method==='POST'){payload=options.body;return {item:{id:'saved'}};}return path==='/api/session'?{user:{id:'u'}}:{items:[]};}});ui.state.user={id:'u'};await ui.openEditor();assert.equal(ui.node('save-food').disabled,true);assert.match(ui.node('save-status').textContent,/名称/);ui.node('field:name').value='牛奶';await ui.node('field:name').dispatch('input');assert.match(summaryText(ui,'expiryDate'),/待确认/);assert.equal(ui.node('review-check').hidden,true);assert.equal(ui.node('confirm-draft').required,false);assert.equal(ui.node('confirm-draft').disabled,true);assert.equal(ui.node('save-food').disabled,false);assert.equal(ui.node('save-status').textContent,'');await ui.node('food-form').dispatch('submit');assert.equal(payload.name,'牛奶');assert.equal(payload.expiryDate,null);assert.ok(!Object.hasOwn(payload,'fieldSources'));assert.ok(!Object.hasOwn(payload,'fields'));
 });
 test('silent DOM mutation after final confirmation is rejected by the submit snapshot',async()=>{
  for(const field of ['brand','barcode','expiryRaw','storageHint']){const ui=app();let calls=0;ui.setClient({token:'t',request:async()=>{calls++;}});ui.state.user={id:'u'};await ui.openEditor({id:'saved',name:'旧名称'});await confirmOnce(ui);assert.equal(ui.node('save-food').disabled,false);ui.node(`field:${field}`).value='未派发事件的修改';ui.node('confirm-draft').checked=true;await ui.node('food-form').dispatch('submit');assert.equal(calls,0,field);assert.equal(ui.node('confirm-draft').checked,false,field);assert.match(ui.node('food-error').textContent,/内容已修改/);}
@@ -769,7 +784,7 @@ test('saving failure retains fields provenance photo and clear status for retry'
  const ui=app();ui.setClient({token:'t',request:async()=>{throw Object.assign(new Error('服务端拒绝本次修改，请核对'),{status:422});}});ui.state.user={id:'u'};await ui.openEditor({id:'saved',name:'旧食品'});ui.node('field:name').value='用户修改';await ui.node('field:name').dispatch('input');await attachPhoto(ui,'private-photo');await confirmOnce(ui);await ui.node('food-form').dispatch('submit');assert.equal(ui.node('field:name').value,'用户修改');assert.equal(ui.state.fieldSources.name.channel,'user');assert.equal(ui.state.photos.at(-1)?.imageDataUrl,'private-photo');assert.match(ui.node('food-error').textContent,/服务端拒绝/);assert.match(ui.node('save-status').textContent,/上次保存未完成/);assert.equal(ui.node('save-food').disabled,false);
 });
 test('editor markup has only final confirmation and keeps all optional controls mounted',async()=>{
- const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8'),editor=html.slice(html.indexOf('<dialog id="editor-dialog"'),html.indexOf('</dialog>',html.indexOf('<dialog id="editor-dialog"')));assert.equal((editor.match(/type="checkbox"/g)||[]).length,1);assert.ok(!/id="check-(name|dates|quantity|storage)"/.test(editor));assert.ok(!editor.includes('supplement-'));assert.ok(editor.includes('我已核对以上信息；不确定的日期已留空。'));for(const name of ['brand','barcode','productionDate','shelfLifeValue','expiryRaw','productionRaw','shelfLifeRaw','quantityRaw','storageHint','openedAdvice','openedAt'])assert.ok(editor.includes(`name="${name}"`),name);assert.ok(editor.includes('识别需上传照片至阿里云百炼'));assert.ok(editor.includes('id="save-status"'));
+ const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8'),editor=html.slice(html.indexOf('<dialog id="editor-dialog"'),html.indexOf('</dialog>',html.indexOf('<dialog id="editor-dialog"')));assert.equal((editor.match(/type="checkbox"/g)||[]).length,1);assert.ok(!/id="check-(name|dates|quantity|storage)"/.test(editor));assert.ok(!editor.includes('supplement-'));assert.ok(editor.includes('我已核对以上信息，不确定的日期已留空。'));for(const name of ['brand','barcode','productionDate','shelfLifeValue','expiryRaw','productionRaw','shelfLifeRaw','quantityRaw','storageHint','openedAdvice','openedAt'])assert.ok(editor.includes(`name="${name}"`),name);assert.ok(editor.includes('识别需上传照片至阿里云百炼'));assert.ok(editor.includes('id="save-status"'));
 });
 test('cancelled upload restores keyboard focus only to its current editor',async()=>{
  for(const replace of [false,true]){const ui=app();ui.setClient({token:'t',request:()=>assert.fail('cancel must not upload')});ui.state.user={id:'u'};ui.state.capabilities.aiConfigured=true;await ui.openEditor();await attachPhoto(ui,'photo');let restored=0;ui.node('identify').focus=()=>restored++;const body={};ui.context.document.body=body;ui.context.document.activeElement=body;const pending=ui.node('identify').dispatch('click');if(replace){const leaving=ui.node('editor-cancel').dispatch('click');await ui.node('unsaved-yes').dispatch('click');await leaving;await ui.openEditor();}await ui.node('confirm-no').dispatch('click');await pending;for(const timer of ui.timers.values())if(timer.ms===0)timer.fn();assert.equal(restored,replace?0:1);}
@@ -870,7 +885,7 @@ test('speech cannot project over a pending unsynchronized manual control value',
  assert.equal(ui.node('field:quantity').value,'9');assert.equal(ui.node('field:name').value,'酸奶');assert.equal(ui.readDraft().expiryDate,null);assert.match(ui.node('draft-notice').textContent,/尚未同步.*未覆盖/);
 });
 test('speech preserves even default values that the user has already finally verified',async()=>{
- const platform=voicePlatform(),ui=app(new Map(),platform);ui.setClient({token:'t'});ui.state.user={id:'u'};await ui.openEditor();ui.node('field:name').value='牛奶';await ui.node('field:name').dispatch('input');await confirmOnce(ui);assert.ok(ui.state.confirmedSnapshot);
+ const platform=voicePlatform(),ui=app(new Map(),platform);ui.setClient({token:'t'});ui.state.user={id:'u'};await ui.openEditor(null,true);ui.node('field:name').value='牛奶';await ui.node('field:name').dispatch('input');await confirmOnce(ui);assert.ok(ui.state.confirmedSnapshot);
  await beginVoice(ui);platform.sessions[0].onresult(voiceResult('牛奶两瓶明天过期'));assert.equal(ui.readDraft().quantity,1);assert.equal(ui.readDraft().unit,'份');assert.equal(ui.readDraft().expiryDate,null);assert.equal(ui.node('confirm-draft').checked,false);assert.ok(voiceChoice(ui,'采用语音的数量与单位'));assert.ok(voiceChoice(ui,'采用语音的到期日期'));
 });
 test('starting packaging identification immediately cancels microphone and late text',async()=>{

@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Shiji certificate renewal twice daily
+
+[Timer]
+OnCalendar=*-*-* 03,15:15:00 Asia/Shanghai
+RandomizedDelaySec=10m
+Persistent=true
+Unit=shiji-cert-renew.service
+
+[Install]
+WantedBy=timers.target

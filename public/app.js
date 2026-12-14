@@ -107,6 +107,7 @@ function enterView(dialog,hash){closeShelfPanels();if(!inventoryReturn&&state.pa
 const pageNavigation=[['nav-pantry','inventory'],['mobile-pantry','inventory'],['nav-account','account'],['mobile-account','account'],['nav-settings','settings'],['mobile-settings','settings']];
 function renderPage(page){
  if(page!=='inventory')closeShelfPanels();
+ if(state.page==='account'&&page!=='account')renderAccountEmail();
  $('open-archive').hidden=page!=='inventory';
  state.page=page;for(const name of ['inventory','account','settings'])$(`${name}-view`).hidden=name!==page;
  for(const [id,name] of pageNavigation){const active=name===page;$(id).classList.toggle('active',active);$(id).setAttribute('aria-current',active?'page':'false');}
@@ -115,7 +116,7 @@ function renderPage(page){
 function showPage(page,{route=true,focus=true}={}){
  if(editorActive()&&!allowEditorLeave)return requestEditorLeave(()=>showPage(page,{route,focus}));
  const changed=state.page!==page;if(photoPicker?.suspended){releasePhotoPicker(false);discardEditorDraft();}if(page!=='inventory')inventoryReturn=null;stopVoice('');barcodeScanner.stop();renderPage(page);routeTransition=true;for(const id of ['source-dialog','report-dialog','editor-dialog','detail-dialog'])if($(id).open)closeDialog($(id),false);routeTransition=false;
- if(route)writeRoute(`#${page}`);if(changed&&focus)$('main').scrollIntoView({behavior:'auto',block:'start'});if(focus)$(page==='inventory'?'page-title':page==='account'?'account-title':'settings-title').focus({preventScroll:true});
+ if(route)writeRoute(`#${page}`);if(changed&&focus)$(page==='account'?'app-shell':'main').scrollIntoView({behavior:'auto',block:'start'});if(focus)$(page==='inventory'?'page-title':page==='account'?'account-title':'settings-title').focus({preventScroll:true});
 }
 function hideWelcome(){state.welcome=false;$('welcome-view').hidden=true;$('app-shell').hidden=false;$('skip-link').setAttribute('href','#main');}
 function showWelcome(notice=''){
@@ -255,6 +256,7 @@ function applyFoodSpeech(parsed){
  if(!parsed.valid){message('draft-notice',parsed.message);return false;}
  if(!reviewControlsAgree()){message('draft-notice','有输入内容尚未同步，原内容与语音原话均未覆盖。请先核对当前字段，再重新说出补充信息。');return false;}
  const merged=mergeVoiceDraft(state.draft,parsed,{...draftContext(),finalConfirmed:!!state.confirmedSnapshot});if(merged.issues.length){message('draft-notice',merged.issues.map(issue=>issue.text).join('；'));return false;}
+ state.manualEntry=false;
  commitDraft(merged);state.voiceReview={parsed,rows:merged.rows,context:requestContext(),editor:state.editorVersion,identity:state.editorIdentity};renderVoiceResults();updateExpiryPreview();
  if(Object.hasOwn(parsed.patch,'shelfLifeRaw')||parsed.patch.productionDate)$('more-dates').open=true;
  message('draft-notice',parsed.message+(merged.suggestions.length?' 已有信息存在差异，保留原值；可在语音解析结果中选择。':''));return true;
@@ -298,6 +300,7 @@ async function startVoice(target,{compatible=false}={}){
   if(target.key==='name'){const parsed=parseFoodSpeech(transcript,{today:localToday(new environment.Date())});if(!parsed.valid){text('voice-name-status',parsed.message);message('draft-notice',parsed.message);return;}if(applyFoodSpeech(parsed))text('voice-name-status','已解析食品字段。已有信息不同的项目请在解析结果中选择；尚未保存。');input.focus({preventScroll:true});return;}
   const next=original.slice(0,selection)+transcript+original.slice(end);const limit=input.maxLength>0?input.maxLength:target.key==='search'?200:10000;
   if(next.length>limit){text(`voice-${target.key}-status`,`识别文字超过 ${limit} 字限制，未填入，原内容保留。请缩短后重试或手动输入。`);return;}
+  if(!inventoryVoiceTarget(target))state.manualEntry=false;
   input.value=next;input.dispatchEvent(new Event('input',{bubbles:true}));input.focus({preventScroll:true});
  }});
 }
@@ -644,7 +647,7 @@ $('barcode-scan').addEventListener('click',async()=>{
  }});
 });
 $('barcode-scan-stop').addEventListener('click',()=>{barcodeScanner.stop('已停止扫描，可以继续手动输入条码。');$('barcode-scan').focus();});
-window.addEventListener('pagehide',()=>{stopVoice('');barcodeScanner.stop();});
+window.addEventListener('pagehide',()=>{concealAccountEmail();stopVoice('');barcodeScanner.stop();});
 
 function clearBarcodeLookup(){
   barcodeVersion++;clearTimeout(barcodeTimer);barcodeController?.abort();barcodeController=null;
@@ -657,6 +660,7 @@ function barcodeHint(){
 }
 function barcodeEditable(){return !state.editId&&state.savePending===null&&state.identifyPending===null&&!state.photoPending&&$('editor-dialog').open;}
 function applyProductIdentity(candidate){
+  state.manualEntry=false;
   for(const [key,value] of Object.entries(barcodeIdentity(candidate))){
     commitDraft(editField(state.draft,key,value,{origin:'barcode-history'}));
   }
@@ -695,6 +699,15 @@ function draftContext(){return {identity:state.editorIdentity,editorVersion:stat
 function clearReview(){toolsUI.showEvidence();clearVoiceResults();invalidateChecks();state.aiSuggestions=[];$('ai-suggestions').replaceChildren();}
 function reviewSnapshot(){return JSON.stringify({draft:readDraft(),controls:Object.fromEntries(Object.keys(state.draft?.fields||{}).filter(name=>!['expirySource','expiryPending'].includes(name)).map(name=>[name,String(formValue(name).value)])),photoVersion:state.photoVersion,editId:state.editId});}
 function reviewControlsAgree(){return !!state.draft&&Object.entries(state.draft.fields).filter(([name])=>!['expirySource','expiryPending'].includes(name)).every(([name,cell])=>String(formValue(name).value)===String(cell.value??''));}
+// A fresh, hand-written entry needs only a valid draft. Once suggestions have
+// been introduced, keep review on until the editor is opened for a new entry.
+function requiresReview(){return !!state.editId||!state.manualEntry;}
+function checkReview(){
+  const required=requiresReview();
+  const mismatch=!reviewControlsAgree()||!!state.confirmedSnapshot&&state.confirmedSnapshot!==reviewSnapshot();
+  if(mismatch)invalidateChecks();
+  return {required,mismatch,unchecked:required&&(!state.confirmedSnapshot||!$('confirm-draft').checked)};
+}
 function invalidateChecks(){state.confirmedSnapshot=null;$('confirm-draft').checked=false;}
 function focusEditorField(name){const target=formValue(name);for(let details=target.closest('details');details;details=details.parentElement?.closest('details'))details.open=true;target.scrollIntoView({block:'center'});target.focus({preventScroll:true});}
 function renderReviewSummary(){
@@ -749,6 +762,7 @@ function updateExpiryPreview(){
   else if(!value.expiryDate&&value.productionDate&&value.shelfLife&&!errors.some(error=>error.startsWith('生产日期')))preview='保存后由服务器根据完整生产日期与保质期计算到期日期。请先核对包装事实。';
   const checked=previewDate(value);
   $('date-preview').classList.toggle('conflict',!!checked?.error);
+  $('date-preview').classList.toggle('plain',!checked?.text&&!value.expiryDate&&!readDraft().expiryPending&&!value.productionDate);
   for(const field of ['productionDate','expiryDate','openedAt'])formValue(field).setAttribute('aria-invalid',String(!!checked?.error&&(field==='productionDate'||field===(checked.error.startsWith('开封')?'openedAt':'expiryDate'))));
   text('date-preview',checked?.text||preview);const production=readDraft();text('production-date-status',production.productionDate?({ai:'AI 草稿 · 待核对：完整生产日期，请对照包装。',user:'用户填写，请核对。',saved:'已有记录，请核对。',record:'已有记录，请核对。',voice:'语音补充 · 待核对，请对照包装。'}[editorSources(state.draft).productionDate?.channel]||'完整生产日期；请对照包装核对。'):production.productionRaw?'生产日期待确认，标签原文已保留。':'生产日期待补充，可留空。');
 }
@@ -790,10 +804,22 @@ function updateEditorControls(){
   const saving=state.savePending!==null;for(const button of photoRemoveButtons)button.disabled=saving||state.photoPending;for(const name of editableFields)formValue(name).disabled=saving;
   $('camera-input').disabled=saving;$('take-photo').disabled=saving||!!photoPicker;$('photo-input').disabled=saving;$('replace-photo').disabled=saving||!!photoPicker;for(const id of ['add-photo','mobile-add'])$(id).disabled=saving||!!photoPicker;$('identify').disabled=saving||state.photoPending||state.identifyPending!==null||!state.photos.length||!state.capabilities.aiConfigured||state.capabilities.aiAvailable===false;
   $('barcode-scan').disabled=!barcodeScanSupport.available||!barcodeEditable()||barcodeScanner.active;$('barcode-scan-stop').disabled=!barcodeScanner.active;
-  $('barcode-lookup').hidden=!!state.editId;$('barcode-lookup').disabled=saving||state.photoPending||state.identifyPending!==null||barcodeScanner.active;$('cancel-identify').hidden=state.identifyPending===null;$('confirm-draft').disabled=saving||state.photoPending||state.identifyPending!==null||barcodeScanner.active||voicing;
-  const errors=state.draft?validateDraft(readDraft()).errors:['请填写食品信息'];const agrees=reviewControlsAgree(),stale=!!state.confirmedSnapshot&&state.confirmedSnapshot!==reviewSnapshot();if(stale)invalidateChecks();
-  const reason=voicing?'语音输入进行中，请完成或取消后再核对保存。':saving?'正在保存…':barcodeScanner.active?'正在扫描条码，请等待识别或先停止扫描':state.photoPending?'正在处理照片…':state.identifyPending!==null?'正在识别包装…':state.createExpired?'记录已归档，请返回库存核对':state.draft&&!agrees?'内容已修改，请重新输入修改项后再核对':errors.length?`请先处理：${errors[0]}`:(!state.confirmedSnapshot||!$('confirm-draft').checked)?(stale?'内容已修改，请重新核对':state.reviewChanged||'核对无误后请勾选确认'):!$('food-error').hidden&&$('food-error').textContent?`上次保存未完成：${$('food-error').textContent}`:'可保存';
-  text('save-status',reason);$('save-food').disabled=voicing||saving||barcodeScanner.active||state.photoPending||state.identifyPending!==null||state.createExpired||errors.length>0||!agrees||!state.confirmedSnapshot||!$('confirm-draft').checked;
+  $('barcode-lookup').hidden=!!state.editId;$('barcode-lookup').disabled=saving||state.photoPending||state.identifyPending!==null||barcodeScanner.active;$('cancel-identify').hidden=state.identifyPending===null;
+  const errors=state.draft?validateDraft(readDraft()).errors:['请填写食品信息'];
+  const {required,mismatch,unchecked}=checkReview();
+  const check=$('confirm-draft');
+  $('review-check').hidden=!required;
+  check.required=required;
+  check.disabled=!required||saving||state.photoPending||state.identifyPending!==null||barcodeScanner.active||voicing;
+  text('save-food',state.editId?'确认修改':required?'确认保存':'保存到库存');
+  const pending=voicing?'请先完成或取消语音输入':saving?'正在保存…':barcodeScanner.active?'请先停止扫描条码':
+    state.photoPending?'正在处理照片…':state.identifyPending!==null?'正在识别包装…':state.createExpired?'记录已归档，请返回库存核对':'';
+  const reason=pending||(mismatch?'内容已修改，请重新核对':errors[0])||
+    (unchecked?state.reviewChanged||'核对无误后请勾选确认':'');
+  const failure=!$('food-error').hidden&&$('food-error').textContent;
+  text('save-status',reason||(failure?'上次保存未完成：'+failure:''));
+  $('save-status').hidden=!required&&!pending&&!mismatch&&state.draft?.fields.name.origin==='default'&&!formValue('name').value&&!failure;
+  $('save-food').disabled=!!reason;
 }
 
 function cancelIdentify(notice=true){identifyVersion++;identifyController?.abort();identifyController=null;state.identifyPending=null;updateEditorControls();if(notice)message('ai-status','已停止等待识别，你可以继续手动填写。已发出的请求可能仍在服务端处理。');}
@@ -805,13 +831,14 @@ async function openEditor(item=null,photo=false,focusName=true){
   stopVoice('');
   if(!api.token||!state.user){openAccount();announce('请先连接食品架');return;}
   barcodeScanner.stop();clearBarcodeLookup();cancelIdentify(false);revokePhotos('editor');
+  state.manualEntry=!item&&!photo;
   const version=++state.editorVersion;state.photoVersion++;state.createRequestId=null;state.createExpired=false;state.photoPending=false;state.identifyPending=null;state.savePending=null;$('save-food').removeAttribute('aria-busy');state.reviewChanged='';state.editRevision=item?.revision??null;state.editId=item?.id||null;state.photos=(item?.photos||[]).map(p=>({id:p.id}));state.photoRevision=item?.photoRevision??null;state.photosChanged=false;state.legacyPhoto=!!item?.hasPhoto&&!state.photos.length;state.photoQueue=Promise.resolve();state.photoQueued=0;$('food-form').reset();fillDraft(item||{},item?'saved':'default');formValue('barcode').value=item?.barcode??'';barcodeHint();renderPhotoList();$('photo-input').value='';$('camera-input').value='';$('confirm-draft').checked=false;
   const panel=$('editor-photos');
   if(photo)$('editor-body').insertBefore(panel,$('editor-fields'));
   else $('editor-extras').insertBefore(panel,$('barcode-details'));
   panel.open=photo;
   text('barcode-caption',item?'商品条码':'条码查找');
-  message('food-error','');message('draft-notice','');text('editor-title',item?'编辑食品记录':photo?'核对包装信息':'手动录入食品');text('editor-step',item?'修改后请重新核对':photo?'添加照片 → 识别 → 核对保存':'请核对名称、数量和位置');text('save-food',item?'确认修改':'确认保存');message('ai-status',aiHint());$('identify').disabled=(!state.capabilities.aiConfigured||state.capabilities.aiAvailable===false);draftOrigins(item||{},item?'已保存记录':'手动填写');
+  message('food-error','');message('draft-notice','');text('editor-title',item?'编辑食品记录':photo?'核对包装信息':'手动录入食品');text('editor-step',item?'修改后请重新核对':photo?'添加照片，识别后核对':'');message('ai-status',aiHint());$('identify').disabled=(!state.capabilities.aiConfigured||state.capabilities.aiAvailable===false);draftOrigins(item||{},item?'已保存记录':'手动填写');
   enterView($('editor-dialog'),item?`#food/${encodeURIComponent(item.id)}/edit`:'#capture');updateEditorControls();void prepareBarcodeScanner();
   $('editor-dialog').scrollTop=0;
   editorRoute=window.location.hash;editorBaseline=editorSnapshot();editorOwner=requestContext();
@@ -823,7 +850,7 @@ async function openEditor(item=null,photo=false,focusName=true){
 for(const id of ['add-photo','mobile-add'])$(id).addEventListener('click',()=>{if($('editor-dialog').open){choosePhoto('camera-input');return;}const opening=openEditor(null,true);if($('editor-dialog').open)choosePhoto('camera-input');return opening;});
 $('add-manual').addEventListener('click',()=>openEditor());
 $('mobile-manual').addEventListener('click',()=>openEditor());
-$('first-use').addEventListener('click',()=>confirmAction('第一次使用食记','可以拍照或直接手动录入；AI 识别可选。识别只生成草稿，查看核对摘要并勾选最终确认后保存。日期不清楚可留空，之后补充。库存与照片通过服务器按本人身份读取；识别时照片会上传阿里云百炼，避免拍到人脸和住址。日期提醒是库存和标签信息，不判断食品安全。','我知道了'));
+$('first-use').addEventListener('click',()=>confirmAction('第一次使用食记','点「手动」，填写食品名称就能保存。日期看不清可以先留空，补齐后才会提醒。点「拍照」可识别包装，保存前请对照原图核对。拍摄时请避开人脸和住址。','我知道了'));
 function releasePhotoPicker(resume=true){
  clearTimeout(photoPickerTimer);const session=photoPicker;photoPicker=null;
  if(resume&&session?.suspended&&isCurrent(session.context)&&session.editor===state.editorVersion&&session.identity===state.editorIdentity&&state.page==='inventory'&&window.location.hash===session.route)showDialog($('editor-dialog'));
@@ -869,13 +896,26 @@ $('identify').addEventListener('click',()=>{stopVoice('');barcodeScanner.stop();
   state.identifyPending=photoVersion;updateEditorControls();
   if(!(await confirmAction('同意上传照片并识别？',`当前 ${photos.length} 张照片将上传阿里云百炼，用于提取包装信息。尽量只拍包装，避免人脸/住址。识别只会补齐未接管的字段；冲突内容将作为建议，由你选择。`,'同意上传并识别'))){if(current()){state.identifyPending=null;updateEditorControls();}return;}
   if(!current())return;invalidateChecks();state.aiSuggestions=[];renderAISuggestions();clearBarcodeLookup();identifyController=new AbortController();state.identifyPending=photoVersion;updateEditorControls();message('ai-status','正在读取包装，可停止等待并手动填写…');
-  try{const data=await context.client.request('/api/identify',{method:'POST',body:state.editId?{itemId:state.editId,photos,photoRevision:state.photoRevision}:{imageDataUrls:photos.map(p=>p.imageDataUrl)},signal:identifyController.signal});if(!current())return;const merged=mergeDraft(state.draft,data.draft||{},mergeContext);commitDraft(merged);toolsUI.showEvidence(data.evidence,state.photos);if(merged.changedFields.some(name=>['productionDate','productionRaw','productionDateRaw','shelfLifeValue','shelfLifeUnit'].includes(name))){$('more-dates').open=true;}state.aiSuggestions=merged.suggestions;renderAISuggestions();message('draft-notice',(data.warnings||[]).join('\n'));message('ai-status',data.draft?.confidence==='low'?'识别完成，部分信息待补充。':'识别完成。');$('editor-photos').open=false;text('editor-title',state.editId?'编辑食品记录':'核对包装信息');text('editor-step','识别内容已填入，请对照包装核对');$('editor-dialog').scrollTop=0;formValue('name').focus({preventScroll:true});}
+  try{const data=await context.client.request('/api/identify',{method:'POST',body:state.editId?{itemId:state.editId,photos,photoRevision:state.photoRevision}:{imageDataUrls:photos.map(p=>p.imageDataUrl)},signal:identifyController.signal});if(!current())return;const merged=mergeDraft(state.draft,data.draft||{},mergeContext);state.manualEntry=false;commitDraft(merged);toolsUI.showEvidence(data.evidence,state.photos);if(merged.changedFields.some(name=>['productionDate','productionRaw','productionDateRaw','shelfLifeValue','shelfLifeUnit'].includes(name))){$('more-dates').open=true;}state.aiSuggestions=merged.suggestions;renderAISuggestions();message('draft-notice',(data.warnings||[]).join('\n'));message('ai-status',data.draft?.confidence==='low'?'识别完成，部分信息待补充。':'识别完成。');$('editor-photos').open=false;text('editor-title',state.editId?'编辑食品记录':'核对包装信息');text('editor-step','识别内容已填入，请对照包装核对');$('editor-dialog').scrollTop=0;formValue('name').focus({preventScroll:true});}
   catch(error){if(!current())return;message('ai-status','包装未完成识别，请按照片手动填写。');throw error;}
   finally{if(current()){state.identifyPending=null;identifyController=null;}}
 },null,'food-error').finally(()=>{updateEditorControls();setTimeout(()=>{if(isCurrent(focusContext)&&focusVersion===state.editorVersion&&$('editor-dialog').open&&document.activeElement===document.body)$('identify').focus();},0);});});
-$('food-form').addEventListener('submit',async event=>{event.preventDefault();stopVoice('');barcodeScanner.stop();if(state.savePending!==null||state.photoPending||state.identifyPending!==null)return;if(state.editId&&itemPending({id:state.editId})){message('food-error','这条食品正在更新，请稍后保存；填写内容已保留。');return;}if(state.createExpired){message('food-error','这条记录已归档，请返回库存核对。');updateEditorControls();return;}
-  const result=validateDraft(readDraft()),field=result.errorFields[0];const mismatch=!reviewControlsAgree()||!!state.confirmedSnapshot&&state.confirmedSnapshot!==reviewSnapshot();if(mismatch)invalidateChecks();if(!state.confirmedSnapshot||!$('confirm-draft').checked)result.errors.push(mismatch?'内容已修改，请重新核对':'请先勾选确认');
-  if(result.errors.length){message('food-error',result.errors.join('；'));$('food-error').scrollIntoView({block:'nearest'});if(field)focusEditorField(field);else $('confirm-draft').focus();updateEditorControls();return;}
+$('food-form').addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(!$('editor-dialog').open||!state.draft||voiceTarget||barcodeScanner.active||state.savePending!==null||state.photoPending||state.identifyPending!==null)return;
+  if(state.editId&&itemPending({id:state.editId})){message('food-error','这条食品正在更新，请稍后保存，填写内容已保留。');return;}
+  if(state.createExpired){message('food-error','这条记录已归档，请返回库存核对。');updateEditorControls();return;}
+  const result=validateDraft(readDraft()),field=result.errorFields[0];
+  const {mismatch,unchecked}=checkReview();
+  if(mismatch)result.errors.push('内容已修改，请重新核对');
+  else if(unchecked)result.errors.push('请先勾选确认');
+  if(result.errors.length){
+    message('food-error',result.errors.join('；'));$('food-error').scrollIntoView({block:'nearest'});
+    if(field)focusEditorField(field);
+    else if(unchecked)$('confirm-draft').focus();
+    else formValue('name').focus();
+    updateEditorControls();return;
+  }
   const context=requestContext(),version=state.editorVersion,id=state.editId,payload={...result.value},key=pendingCreateKey(context);if(id)payload.expectedRevision=state.editRevision;if(!state.legacyPhoto&&(state.photosChanged||!id&&state.photos.length)){payload.photos=photoPayload();if(id)payload.photoRevision=state.photoRevision;}
   const currentEditor=()=>isCurrent(context)&&version===state.editorVersion&&$('editor-dialog').open;
   const releaseSave=id?holdItem(id,context):()=>{};if(!releaseSave){message('food-error','这条食品正在更新，请稍后保存。');return;}
@@ -1071,6 +1111,7 @@ async function openDetail(item){
   }
   const list=element('dl','detail-list');
   const facts=[
+    ['完整名称',Array.from(item.name).length>12&&item.name],
     ['数量与位置',item.quantity+' '+item.unit+'，'+(locationNames[item.location]||'常温')],
     ['品牌 / 类别',[item.brand,item.category!=='other'&&categoryNames[item.category]].filter(Boolean).join(' / ')],
     ['首次开封',item.openedAt||'尚未记录开封'],['开封余量',openingText(item)],
@@ -1108,7 +1149,7 @@ async function openDetail(item){
       }}catch{if($('detail-dialog').open&&isCurrent(context)&&version===detailVersion)slot.append(element('p','help-text',`照片 ${index+1} 暂时无法读取，请稍后再试。`));}}));}
 }
 function toggleLarge(){const active=!document.documentElement.classList.contains('large-text');document.documentElement.classList.toggle('large-text',active);localStorage.setItem('shiji.largeText',String(active));renderLarge();}
-function renderLarge(){const active=document.documentElement.classList.contains('large-text');text('large-text',active?'标准字':'大字');$('large-text').setAttribute('aria-pressed',String(active));$('settings-large').setAttribute('aria-pressed',String(active));text('settings-large',active?'关闭大字模式':'开启大字模式');}
+function renderLarge(){const active=document.documentElement.classList.contains('large-text');text('large-text',active?'标准字':'大字');$('large-text').setAttribute('aria-pressed',String(active));$('settings-large').setAttribute('aria-pressed',String(active));$('settings-large').setAttribute('aria-label',active?'关闭大字模式':'开启大字模式');}
 $('large-text').addEventListener('click',toggleLarge);$('settings-large').addEventListener('click',toggleLarge);
 
 
@@ -1146,6 +1187,23 @@ $('profile-form').addEventListener('submit',async event=>{
  finally{if(isCurrent(context)){profilePending=false;$('profile-nickname').disabled=false;$('profile-save').removeAttribute('aria-busy');$('profile-save').disabled=false;}}
 });
 
+function renderAccountEmail(reveal=false){
+  const user=state.user, visible=!!(user?.emailVerified&&user.email);
+  const address=visible?user.email:'';
+  const button=$('session-description');
+  button.hidden=!visible;
+  button.setAttribute('aria-expanded',String(visible&&reveal));
+  button.setAttribute('title',reveal?'隐藏邮箱':'显示完整邮箱');
+  const at=address.lastIndexOf('@');
+  const masked=at>0?address.slice(0,Math.min(3,at-1))+'***'+address.slice(at):'';
+  text('session-description',reveal?address:masked);
+}
+function concealAccountEmail(){
+  if($('session-description').getAttribute('aria-expanded')==='true')renderAccountEmail();
+}
+$('session-description').addEventListener('click',()=>{
+  renderAccountEmail($('session-description').getAttribute('aria-expanded')!=='true');
+});
 function renderSettings(){
   $('open-report').hidden=!state.capabilities.inventoryV4||!state.user;
   $('next-notice').hidden=!state.settings.enabled&&!state.nativeEnabled;
@@ -1153,12 +1211,16 @@ function renderSettings(){
   renderProfile();
   const settings=state.settings;const user=state.user;text('account-label',user?.emailVerified?'我的账号':'邮箱登录 / 找回');text('email-state',user?.emailVerified?'邮箱已验证':user?'本机访客':'尚未连接');
   if(!state.emailDirty&&document.activeElement!==$('email-input'))$('email-input').value=user?.email||settings.email||'';
-  text('session-description',user?.emailVerified?`已连接 ${user.email}。在其他设备验证同一邮箱可找回记录。`:user?'此设备有独立食品架。验证邮箱后，可通过同一邮箱在其他设备找回记录。':'请先建立设备连接，或在安卓应用填写服务器地址。');
+  $('verified-icon').hidden=!user?.emailVerified;
+  renderAccountEmail();
+  $('account-section').hidden=!!user?.emailVerified;
+  text('account-month',state.today?Number(state.today.slice(5,7))+' 月':'');
   const smtp=!!(settings.smtpConfigured??state.capabilities.smtpConfigured);text('smtp-state',!smtp?'服务器尚未配置邮件服务，邮件提醒当前不可用。':!user?.emailVerified?'先验证邮箱，再启用邮件提醒。':'提醒按北京时间发送，请检查邮箱是否能正常收到。');
   $('email-entry').hidden=!smtp;
   $('retry-email').hidden=!!user?.emailVerified||smtp||!user;
   $('test-email').hidden=!smtp||!user?.emailVerified;
-  $('account-reconnect').hidden=!!user||!api.token;$('email-form').hidden=!!user?.emailVerified;text('account-availability',user?.emailVerified?'已通过邮箱验证。更换账号请先退出；登录不会自动开启邮件提醒。':!user?'请先连接食品架，再通过邮箱验证码登录或找回记录。':!smtp?'登录验证码暂时无法发送：服务器邮件服务不可用。已有食品架仍可使用，请稍后重试。':'通过邮箱验证码登录。新邮箱会完成验证；已有邮箱可找回食品架。登录不会自动开启邮件提醒。');
+  $('account-reconnect').hidden=!!user||!api.token;$('email-form').hidden=!!user?.emailVerified;
+  text('account-availability',user?.emailVerified?'':!user?'请先连接食品架。':!smtp?'暂时无法发送验证码，邮件服务不可用。访客记录仍可使用。':'验证邮箱后，换手机也能找回食品记录。');
   $('send-code').disabled=!smtp||!user;$('email-enabled').disabled=(!smtp||!user?.emailVerified)&&!settings.enabled;
   $('test-email').disabled=!smtp||!user?.emailVerified;
   for(const id of ['reminder-time','reminder-days','save-reminders'])$(id).disabled=!user;$('reminder-account').hidden=!!user?.emailVerified||!smtp;text('reminder-rule-summary',`当前规则 · ${settings.daysBefore?'提前 '+settings.daysBefore+' 天':'到期当天'}，${settings.time||'09:00'} 汇总`);
@@ -1261,7 +1323,7 @@ $('native-enabled').addEventListener('change',event=>attempt(async()=>{
 },null));
 $('native-test').addEventListener('click',event=>attempt(async()=>{await deviceBridge.testNativeNotification();renderNativeState();const status=deviceBridge.nativeStatus();if(!status.testScheduled)throw new Error(status.reason||'测试通知尚未安排，请检查手机通知权限');announce('已安排约 10 秒后的本机测试，请关闭界面并检查手机通知栏；收到后再确认送达。');},event.currentTarget));
 async function startGuest(){const epoch=state.epoch,client=api;if(guestRequests.has(client))return guestRequests.get(client);const flight=(async()=>{try{const data=await client.createSession();if(epoch!==state.epoch||client!==api)return;state.user=data.user;await persistToken();if(epoch!==state.epoch||client!==api)return;await refresh();}catch(error){if(epoch!==state.epoch||client!==api)return;state.loading=false;state.transitionError=true;state.error=connectionErrorMessage(error);render();renderSettings();throw error;}})();guestRequests.set(client,flight);try{return await flight;}finally{guestRequests.delete(client);}}
-function clearPrivateViews(){toolsUI.reset();notificationChange=null;closeShelfPanels();expiryCalendar.reset();$('expiry-option').value='';text('expiry-option','');resetFilters({renderNow:false});$('filter-mode').value='all';profileDraft=null;profileBaseline=null;profileOwner=null;profilePending=false;profileClosing=null;if($('profile-discard-dialog').open)closeDialog($('profile-discard-dialog'),false);if($('profile-dialog').open)closeDialog($('profile-dialog'),false);archiveRevision++;archiveCache.clear();archiveFlights.clear();clearToast();editorBaseline=null;editorOwner=null;editorRoute='';editorLeave=null;if($('unsaved-dialog').open)closeDialog($('unsaved-dialog'),false);inventoryReturn=null;itemMutations.clear();state.savePending=null;datePicker?.close(false);releasePhotoPicker();stopVoice('');thumbnails.reset();$('home-voice-text').value='';$('home-voice-composer').hidden=true;renderHomeVoiceDisclosure();$('upcoming-list').replaceChildren();barcodeScanner.stop();entryVersion++;state.entryPending=false;hideWelcome();clearReview();state.draft=null;state.editorIdentity=null;clearBarcodeLookup();cancelIdentify(false);clearTimeout(searchTimer);state.settingsDirty=false;state.emailDirty=false;state.serverDirty=false;state.settings={enabled:false,time:'09:00',daysBefore:3};$('email-input').value='';$('email-code').value='';$('verify-form').hidden=true;for(const id of ['email-feedback','reminder-feedback','server-feedback'])text(id,'');state.settingsVersion++;state.freshItemId=null;state.editorVersion++;state.photoVersion++;state.photoPending=false;state.identifyPending=null;detailVersion++;inventoryVersion++;state.photos=[];state.editId=null;for(const id of ['detail-dialog','editor-dialog'])if($(id).open)closeDialog($(id));$('food-form').reset();invalidateChecks();setPreview(null);$('detail-body').replaceChildren();$('inventory').replaceChildren();for(const scope of new Set([...photoScopes.keys(),...photoReadScopes.keys()]))revokePhotos(scope);}
+function clearPrivateViews(){$('account-privacy').open=false;text('session-description','');toolsUI.reset();notificationChange=null;closeShelfPanels();expiryCalendar.reset();$('expiry-option').value='';text('expiry-option','');resetFilters({renderNow:false});$('filter-mode').value='all';profileDraft=null;profileBaseline=null;profileOwner=null;profilePending=false;profileClosing=null;if($('profile-discard-dialog').open)closeDialog($('profile-discard-dialog'),false);if($('profile-dialog').open)closeDialog($('profile-dialog'),false);archiveRevision++;archiveCache.clear();archiveFlights.clear();clearToast();editorBaseline=null;editorOwner=null;editorRoute='';editorLeave=null;if($('unsaved-dialog').open)closeDialog($('unsaved-dialog'),false);inventoryReturn=null;itemMutations.clear();state.savePending=null;datePicker?.close(false);releasePhotoPicker();stopVoice('');thumbnails.reset();$('home-voice-text').value='';$('home-voice-composer').hidden=true;renderHomeVoiceDisclosure();$('upcoming-list').replaceChildren();barcodeScanner.stop();entryVersion++;state.entryPending=false;hideWelcome();clearReview();state.draft=null;state.editorIdentity=null;clearBarcodeLookup();cancelIdentify(false);clearTimeout(searchTimer);state.settingsDirty=false;state.emailDirty=false;state.serverDirty=false;state.settings={enabled:false,time:'09:00',daysBefore:3};$('email-input').value='';$('email-code').value='';$('verify-form').hidden=true;for(const id of ['email-feedback','reminder-feedback','server-feedback'])text(id,'');state.settingsVersion++;state.freshItemId=null;state.editorVersion++;state.photoVersion++;state.photoPending=false;state.identifyPending=null;detailVersion++;inventoryVersion++;state.photos=[];state.editId=null;for(const id of ['detail-dialog','editor-dialog'])if($(id).open)closeDialog($(id));$('food-form').reset();invalidateChecks();setPreview(null);$('detail-body').replaceChildren();$('inventory').replaceChildren();for(const scope of new Set([...photoScopes.keys(),...photoReadScopes.keys()]))revokePhotos(scope);}
 async function prepareSessionChange(operation){
   const cleanup=await deviceBridge.clearNativeNotifications();
   if(!operation.current())return false;
@@ -1328,7 +1390,7 @@ async function boot(){
 }
 window.addEventListener('online',()=>{if(api.token)attempt(refresh);});
 window.addEventListener('offline',()=>{state.error='当前处于离线状态。已显示的记录可查看，联网后请刷新再保存。';render();});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&api.token)attempt(refresh);else if(document.visibilityState==='hidden'){stopVoice('');barcodeScanner.stop('页面已进入后台，相机已停止。');}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&api.token)attempt(refresh);else if(document.visibilityState==='hidden'){concealAccountEmail();stopVoice('');barcodeScanner.stop('页面已进入后台，相机已停止。');}});
 
 return {state,boot,attempt,startGuest,refresh,clearPrivateViews,openEditor,openDetail,openSettings,render,renderSettings,
  recoverSession,renderNativeState,readDraft,reviewSnapshot,focusEditorField,announce,announceSavedItem,consumeItem,

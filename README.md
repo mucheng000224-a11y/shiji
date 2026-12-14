@@ -1,8 +1,10 @@
-# 食记 · v0.4.0
+# 食记 · v0.4.1
 
 面向个人食品库存的网页与 Android 应用。拍摄包装、核对标签原文、记录数量和日期，随后按份开封、记录用量或归档。日期仅作库存管理参考。未知日期留待人工核对。
 
-[在线使用](https://175.178.219.223/) · [操作说明](docs/product-guide.md) · [版本变化](CHANGELOG.md) · [验收与演示](docs/release-0.4.0.md) · [API](docs/api.md) · [Android](docs/android.md) · [部署](docs/deployment.md)
+[在线使用](https://175.178.219.223/) · [操作说明](docs/product-guide.md) · [版本变化](CHANGELOG.md) · [本次验收](docs/release-0.4.1.md) · [参赛演示](docs/release-0.4.0.md) · [API](docs/api.md) · [Android](docs/android.md) · [部署](docs/deployment.md)
+
+手动新增时，填好食品名称即可点“保存到库存”。使用包装识别、语音补充或历史同款时，需要先核对带入的资料。日期看不清可以留空。
 
 ### 开发和测试
 

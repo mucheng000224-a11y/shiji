@@ -29,13 +29,13 @@ async function addExample(count=1,{pending=false}={}) {
   return {token,items};
 }
 
-test('manual entry, confirmation, consumption and undo work in Chromium',async({page})=>{
+test('manual entry saves directly, then consumption and undo work in Chromium',async({page})=>{
   await guest(page);
   await page.locator('#mobile-manual').click();
   await page.locator('[name=name]').fill('手工测试面包');
-  await expect(page.locator('#save-food')).toBeDisabled();
-  await page.locator('#confirm-draft').check();
-  await page.locator('#save-food').click();
+  await expect(page.locator('#save-food')).toBeEnabled();
+  await expect(page.locator('#confirm-draft')).toBeHidden();
+  await page.locator('#save-food').evaluate(button=>{button.click();button.click()});
   const row=page.locator('#inventory article').filter({hasText:'手工测试面包'});
   await expect(row.getByText('日期待确认')).toBeVisible();
   await row.getByRole('button',{name:'吃完了',exact:true}).click();
@@ -50,7 +50,7 @@ test('long names keep the save action readable without changing the record',asyn
   const name='麦'.repeat(98);
   await page.locator('#mobile-manual').click();
   await page.locator('[name=name]').fill(name);
-  await page.locator('#confirm-draft').check();
+  await expect(page.locator('#confirm-draft')).toBeHidden();
   await page.locator('#save-food').click();
   await expect(page.locator('#toast-action')).toBeVisible();
   expect((await page.locator('#toast').boundingBox()).height).toBeLessThan(148);
@@ -141,7 +141,7 @@ test('two real fixture images can be attached, reopened privately and reduced to
   const fixtures=['stat-calendar.png','stat-storage.png'].map(name=>fileURLToPath(new URL('../../test/fixtures/'+name,import.meta.url)));
   await page.locator('#photo-input').setInputFiles(fixtures);
   await expect(page.locator('#photo-count')).toHaveText('2 / 5 张照片');
-  await page.locator('#confirm-draft').check();
+  await expect(page.locator('#confirm-draft')).toBeHidden();
   await page.locator('#save-food').click();
   await page.getByRole('button',{name:'查看两张包装图的食品记录'}).click();
   await expect(page.locator('#detail-body .detail-photo')).toHaveCount(2);
@@ -222,7 +222,7 @@ test('compact editor and disabled reminder channels stay explicit',async({page})
   await page.locator('[name=name]').fill('简易早餐');
   await expect(page.locator('#save-food')).toBeInViewport({ratio:1,timeout:1200});
   await expect(page.locator('#barcode-details > summary')).toBeVisible();
-  await page.locator('#confirm-draft').check();
+  await expect(page.locator('#confirm-draft')).toBeHidden();
   await page.locator('#save-food').click();
   await expect(page.locator('#inventory article')).toHaveCount(1);
   await page.locator('#mobile-settings').click();
@@ -268,21 +268,21 @@ for (const touch of [false,true]) {
 }
 
 
-test('stock shortcuts invalidate the review and preserve the selected location',async({page})=>{
+test('stock shortcuts preserve the selected location without a manual review step',async({page})=>{
   await page.setViewportSize({width:360,height:800});
   await guest(page);
   await page.locator('#mobile-manual').click();
   await page.locator('[name=name]').fill('原味酸奶');
   await expect(page.locator('#stock-minus')).toBeDisabled();
-  await page.locator('#confirm-draft').check();
+  await expect(page.locator('#confirm-draft')).toBeHidden();
   await page.locator('#stock-plus').click();
   await expect(page.locator('#stock-amount')).toHaveValue('2');
-  await expect(page.locator('#confirm-draft')).not.toBeChecked();
-  await page.locator('#confirm-draft').check();
+  await expect(page.locator('#save-food')).toBeEnabled();
+  await expect(page.locator('#confirm-draft')).toBeHidden();
   await page.locator('#place-fridge').click();
   await expect(page.locator('#place-fridge')).toHaveAttribute('aria-pressed','true');
-  await expect(page.locator('#save-food')).toBeDisabled();
-  await page.locator('#confirm-draft').check();
+  await expect(page.locator('#save-food')).toBeEnabled();
+  await expect(page.locator('#confirm-draft')).toBeHidden();
   await page.locator('#save-food').click();
   await expect(page.locator('#inventory .food-meta')).toContainText('2 份 · 冷藏');
   await expect(page.locator('#inventory .produce')).toBeVisible();
@@ -300,7 +300,7 @@ test('summary opens the attention filter and reflects scoped searches',async({pa
       el.value=value;
       el.dispatchEvent(new Event('input',{bubbles:true}));
     },expiryDate);
-    await page.locator('#confirm-draft').check();
+    await expect(page.locator('#confirm-draft')).toBeHidden();
     await page.locator('#save-food').click();
     await expect(page.locator('#editor-dialog')).toBeHidden();
   }
@@ -343,7 +343,7 @@ test('partial use, guard against stale writes, undo and blank quantity',async({p
   const amount=page.locator('#stock-amount');
   for(const value of ['', '0.005','2']){
     await amount.fill(value);
-    await page.locator('#confirm-draft').check();
+    await expect(page.locator('#confirm-draft')).toBeHidden();
     if(value!=='2')await expect(page.locator('#save-food')).toBeDisabled();
   }
   await page.locator('#save-food').click();

@@ -1,0 +1,16 @@
+[Unit]
+Description=Renew Shiji HTTPS IP certificate
+Wants=network-online.target
+After=network-online.target caddy.service
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+ExecStart=/usr/local/libexec/shiji-cert-renew
+TimeoutStartSec=300
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+NoNewPrivileges=true
+ReadWritePaths=/etc/letsencrypt-shiji /var/lib/letsencrypt-shiji /var/log/letsencrypt-shiji /var/lib/shiji-acme /etc/caddy/shiji-tls

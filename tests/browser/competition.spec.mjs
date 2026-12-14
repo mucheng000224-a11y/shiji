@@ -105,7 +105,8 @@ test('preview precedes save and a contradictory date blocks confirmation',async(
   await expect(page.locator('#date-preview')).toContainText('早于生产日期');
   await expect(page.locator('#save-food')).toBeDisabled();
   await date(page,'expiryDate','2026-12-18');
-  await page.check('#confirm-draft');
+  await expect(page.locator('#confirm-draft')).toBeHidden();
+  await expect(page.locator('#save-food')).toBeEnabled();
   await page.click('#save-food');
   await expect(page.locator('#inventory time')).toHaveAttribute('datetime','2026-12-18');
 });
@@ -123,7 +124,12 @@ test('mock AI evidence stays paired with image and month precision until manual 
   await expect.poll(()=>page.locator('#source-photo').evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
   await page.click('#source-dialog [data-close]');
   await expect(page.locator('[name=expiryDate]')).toHaveValue('');
+  await expect(page.locator('#confirm-draft')).toBeVisible();
+  await expect(page.locator('#save-food')).toBeDisabled();
+  await page.check('#confirm-draft');
   await date(page,'expiryDate','2026-12-23');
+  await expect(page.locator('#confirm-draft')).not.toBeChecked();
+  await expect(page.locator('#save-food')).toBeDisabled();
   await page.check('#confirm-draft');
   await page.click('#save-food');
   await expect(page.locator('#inventory time')).toHaveAttribute('datetime','2026-12-23');

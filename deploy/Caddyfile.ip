@@ -1,0 +1,20 @@
+{
+	default_sni 175.178.219.223
+}
+
+http://175.178.219.223 {
+	handle /.well-known/acme-challenge/* {
+		root * /var/lib/shiji-acme
+		file_server
+	}
+	handle {
+		redir https://175.178.219.223{uri} 308
+	}
+}
+https://175.178.219.223 {
+	tls /etc/caddy/shiji-tls/fullchain.pem /etc/caddy/shiji-tls/privkey.pem
+	reverse_proxy 127.0.0.1:3417 {
+		header_up Host {host}
+		header_up X-Forwarded-For {remote_host}
+	}
+}

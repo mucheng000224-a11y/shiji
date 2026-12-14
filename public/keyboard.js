@@ -49,6 +49,12 @@ export function installKeyboardAvoidance({win=window,doc=document,keyboard=Keybo
  function reveal(){
   if(destroyed||!open)return;const field=doc.activeElement;if(!textField(field)||!field.isConnected)return;
   const visible=bounds(),rect=field.getBoundingClientRect();let top=rect.top,bottom=rect.bottom;
+  // A sticky title can cover a focused control even when it intersects the viewport.
+  // Only bring the submit button along if both fit below the title.
+  const header=field.closest('dialog')?.querySelector('.dialog-header');
+  if(header&&['sticky','fixed'].includes(win.getComputedStyle(header).position)){
+   visible.top=Math.max(visible.top,header.getBoundingClientRect().bottom+8);
+  }
   const submit=field.closest('form')?.querySelector('button[type="submit"]:not([disabled])');
   if(submit){const button=submit.getBoundingClientRect();if(button.top>=top&&button.bottom-top<=visible.bottom-visible.top)bottom=Math.max(bottom,button.bottom);}
   const delta=top<visible.top?top-visible.top:bottom>visible.bottom?Math.min(bottom-visible.bottom,top-visible.top):0;
