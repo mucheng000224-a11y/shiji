@@ -68,4 +68,8 @@ v0.4.1 发布时通过 531 项 Node.js 测试和 43 项浏览器测试。Android
 
 欢迎通过 [Issues](https://github.com/mucheng000224-a11y/shiji/issues) 提交复现步骤、设备型号、浏览器版本及预期结果。请勿公开账号、验证码或未脱敏的截图。
 
-项目暂未指定开源许可证。第三方素材保留各自的许可说明，见 [Lucide](public/assets/lucide-license.txt)、[Noto Sans SC](public/assets/noto-sans-sc-OFL.txt) 和 [Noto Serif SC](public/assets/noto-serif-sc-OFL.txt)。
+## 开源许可
+
+食记的原创代码和配套文档采用 [MIT 许可证](LICENSE)。欢迎学习、修改、分发和商业使用。分发软件副本或实质性部分时，请保留版权声明和许可声明。
+
+第三方代码、依赖和素材遵循各自的许可。图标及字体许可见 [Lucide](public/assets/lucide-license.txt)、[Noto Sans SC](public/assets/noto-sans-sc-OFL.txt) 和 [Noto Serif SC](public/assets/noto-serif-sc-OFL.txt)。图片、截图中的品牌标识及测试照片不在本项目的 MIT 授权范围内。

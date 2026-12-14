@@ -1,6 +1,7 @@
 {
   "name": "food-inventory-assistant",
   "version": "0.4.1",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "shiji": {"androidVersionCode": 15},
